@@ -422,4 +422,104 @@ class MainActivity : AppCompatActivity() {
             .build()
 
         track.play()
-        noiseThread = thread(isDaemon
+                noiseThread = thread(isDaemon = true) {
+            val buffer = ShortArray(1024)
+            var b0 = 0f
+            var b1 = 0f
+            var b2 = 0f
+            var b3 = 0f
+            var b4 = 0f
+            var b5 = 0f
+            var b6 = 0f
+
+            while (noiseMode == mode) {
+                val stopAt = noiseStopAtMs
+                if (stopAt > 0L && System.currentTimeMillis() >= stopAt) {
+                    noiseMode = "off"
+                    noiseStopAtMs = 0L
+                    runOnUiThread { syncWeb() }
+                    break
+                }
+
+                val gain = (noiseVolume.coerceIn(0f, 1f)) * 0.45f
+                for (i in buffer.indices) {
+                    val white = Random.nextFloat() * 2f - 1f
+                    val rawSample = if (mode == "pink") {
+                        b0 = 0.99886f * b0 + white * 0.0555179f
+                        b1 = 0.99332f * b1 + white * 0.0750759f
+                        b2 = 0.96900f * b2 + white * 0.1538520f
+                        b3 = 0.86650f * b3 + white * 0.3104856f
+                        b4 = 0.55000f * b4 + white * 0.5329522f
+                        b5 = -0.7616f * b5 - white * 0.0168980f
+                        val pink = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362f) * 0.14f
+                        b6 = white * 0.115926f
+                        pink
+                    } else {
+                        white * 0.65f
+                    }
+                    val clamped = (rawSample * gain).coerceIn(-1f, 1f)
+                    buffer[i] = (clamped * Short.MAX_VALUE).toInt().toShort()
+                }
+                track.write(buffer, 0, buffer.size)
+            }
+            try {
+                track.stop()
+                track.release()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun stopNoise() {
+        noiseMode = "off"
+        noiseStopAtMs = 0L
+        noiseThread = null
+    }
+
+    inner class SleepAppBridge {
+        @JavascriptInterface
+        fun getStateJson(): String {
+            SleepStorage.flushExpiredSession(this@MainActivity)
+            val prefs = SleepStorage.prefs(this@MainActivity)
+            val historyArr = JSONArray(prefs.getString("sleep_history", "[]"))
+            val obj = JSONObject().apply {
+                put("autoEnabled", prefs.getBoolean("auto_enabled", false))
+                put("manualStart", prefs.getLong("manual_sleep_start", 0L))
+                put("sessionStart", prefs.getLong("session_start", 0L))
+                put("wakeStart", prefs.getLong("wake_start", 0L))
+                put("nightStartHour", prefs.getInt("night_start_hour", 21))
+                put("nightEndHour", prefs.getInt("night_end_hour", 12))
+                put("minSleepMin", prefs.getInt("min_sleep_min", 60))
+                put("fallAsleepMin", prefs.getInt("fall_asleep_min", 10))
+                put("sleepGoalHours", prefs.getFloat("sleep_goal_hours", 8.0f).toDouble())
+                put("batteryUnrestricted", isBatteryUnrestricted())
+                put("noiseMode", noiseMode)
+                put("noiseVolume", (noiseVolume * 100).toInt())
+                put("noiseStopAtMs", noiseStopAtMs)
+                put("history", historyArr)
+            }
+            return obj.toString()
+        }
+
+        @JavascriptInterface
+        fun toggleManualSleep(): String {
+            val prefs = SleepStorage.prefs(this@MainActivity)
+            val now = System.currentTimeMillis()
+            val manualStart = prefs.getLong("manual_sleep_start", 0L)
+            if (manualStart == 0L) {
+                prefs.edit().putLong("manual_sleep_start", now).apply()
+            } else {
+                prefs.edit().remove("manual_sleep_start").apply()
+                SleepStorage.addSessionWithQuality(this@MainActivity, manualStart, now, "Вручную", "")
+            }
+            return getStateJson()
+        }
+
+        @JavascriptInterface
+        fun finishAutoNightNow(): String {
+            val saved = SleepStorage.finalizeCurrentSession(this@MainActivity, forceNow = true)
+            runOnUiThread {
+                notifyWebToast(if (saved) "Ночь сохранена в статистику" else "Слишком короткий сон для сохранения")
+            }
+            return getStateJson()
+        }
