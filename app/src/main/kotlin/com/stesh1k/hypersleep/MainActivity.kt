@@ -523,3 +523,131 @@ class MainActivity : AppCompatActivity() {
             }
             return getStateJson()
         }
+        @JavascriptInterface
+        fun toggleAutoService(): String {
+            val prefs = SleepStorage.prefs(this@MainActivity)
+            val enabled = prefs.getBoolean("auto_enabled", false)
+            val serviceIntent = Intent(this@MainActivity, ScreenSleepService::class.java)
+            if (!enabled) {
+                prefs.edit().putBoolean("auto_enabled", true).apply()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(serviceIntent)
+                } else {
+                    startService(serviceIntent)
+                }
+            } else {
+                prefs.edit()
+                    .putBoolean("auto_enabled", false)
+                    .remove("session_start")
+                    .remove("last_lock")
+                    .remove("wake_start")
+                    .remove("segments_json")
+                    .apply()
+                stopService(serviceIntent)
+            }
+            return getStateJson()
+        }
+
+        @JavascriptInterface
+        fun updateSettings(
+            startHour: Int,
+            endHour: Int,
+            minSleepMin: Int,
+            fallAsleepMin: Int,
+            goalHours: Float
+        ): String {
+            SleepStorage.prefs(this@MainActivity).edit()
+                .putInt("night_start_hour", startHour.coerceIn(0, 23))
+                .putInt("night_end_hour", endHour.coerceIn(0, 23))
+                .putInt("min_sleep_min", minSleepMin.coerceIn(15, 240))
+                .putInt("fall_asleep_min", fallAsleepMin.coerceIn(0, 45))
+                .putFloat("sleep_goal_hours", goalHours.coerceIn(4.0f, 12.0f))
+                .apply()
+            return getStateJson()
+        }
+
+        @JavascriptInterface
+        fun addManualEntry(startMs: Long, endMs: Long, quality: String): String {
+            SleepStorage.addSessionWithQuality(this@MainActivity, startMs, endMs, "Вручную", quality)
+            return getStateJson()
+        }
+
+        @JavascriptInterface
+        fun deleteEntry(index: Int): String {
+            SleepStorage.deleteSession(this@MainActivity, index)
+            return getStateJson()
+        }
+
+        @JavascriptInterface
+        fun setSystemAlarm(hour: Int, minute: Int) {
+            try {
+                val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
+                    putExtra(AlarmClock.EXTRA_HOUR, hour.coerceIn(0, 23))
+                    putExtra(AlarmClock.EXTRA_MINUTES, minute.coerceIn(0, 59))
+                    putExtra(AlarmClock.EXTRA_MESSAGE, "HyperSleep")
+                    putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                }
+                startActivity(intent)
+            } catch (_: Exception) {
+                runOnUiThread { notifyWebToast("Не удалось открыть приложение Часы") }
+            }
+        }
+
+        @JavascriptInterface
+        fun requestBatteryUnrestricted() {
+            try {
+                val intent = Intent(
+                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:$packageName")
+                )
+                startActivity(intent)
+            } catch (_: Exception) {
+                try {
+                    startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun triggerExportBackup() {
+            val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+            runOnUiThread { exportBackupLauncher.launch("HyperSleep_backup_$stamp.json") }
+        }
+
+        @JavascriptInterface
+        fun triggerImportBackup() {
+            runOnUiThread { importBackupLauncher.launch(arrayOf("application/json", "*/*")) }
+        }
+
+        @JavascriptInterface
+        fun setNoise(mode: String, timerMinutes: Int): String {
+            if (mode == "off" || (mode == noiseMode && timerMinutes == -1)) {
+                stopNoise()
+            } else {
+                noiseStopAtMs = if (timerMinutes > 0) {
+                    System.currentTimeMillis() + timerMinutes * 60_000L
+                } else {
+                    0L
+                }
+                startNoise(mode)
+            }
+            return getStateJson()
+        }
+
+        @JavascriptInterface
+        fun setNoiseTimer(timerMinutes: Int): String {
+            noiseStopAtMs = if (timerMinutes > 0 && noiseMode != "off") {
+                System.currentTimeMillis() + timerMinutes * 60_000L
+            } else {
+                0L
+            }
+            return getStateJson()
+        }
+
+        @JavascriptInterface
+        fun setNoiseVolume(percent: Int) {
+            noiseVolume = (percent.coerceIn(0, 100)) / 100f
+        }
+    }
+}
