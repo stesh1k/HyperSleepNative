@@ -11,9 +11,10 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import androidx.core.app.NotificationCompat
-import java.util.Calendar
 
 class ScreenSleepService : Service() {
 
@@ -22,11 +23,29 @@ class ScreenSleepService : Service() {
         const val NOTIFICATION_ID = 101
     }
 
+    private val handler = Handler(Looper.getMainLooper())
+    private val finalizeRunnable = Runnable {
+        if (SleepStorage.flushExpiredSession(this)) {
+            updateNotification("Ночной сон сохранён • Мониторинг активен")
+        }
+    }
+
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                Intent.ACTION_SCREEN_OFF -> handleScreenOff(context)
-                Intent.ACTION_USER_PRESENT -> handleUserPresent(context)
+                Intent.ACTION_SCREEN_OFF -> {
+                    handler.removeCallbacks(finalizeRunnable)
+                    val status = SleepStorage.handleScreenOff(context)
+                    if (status != null) updateNotification(status)
+                }
+                Intent.ACTION_USER_PRESENT -> {
+                    val status = SleepStorage.handleUserPresent(context)
+                    if (status != null) updateNotification(status)
+                    handler.removeCallbacks(finalizeRunnable)
+                    if (SleepStorage.prefs(context).getLong("wake_start", 0L) > 0L) {
+                        handler.postDelayed(finalizeRunnable, 61 * 60_000L)
+                    }
+                }
             }
         }
     }
@@ -34,6 +53,8 @@ class ScreenSleepService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        SleepStorage.flushExpiredSession(this)
+
         val notification = buildNotification("Авто-отслеживание сна активно")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
@@ -61,6 +82,7 @@ class ScreenSleepService : Service() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(finalizeRunnable)
         try {
             unregisterReceiver(screenReceiver)
         } catch (_: Exception) {
@@ -69,51 +91,6 @@ class ScreenSleepService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
-
-    private fun handleScreenOff(context: Context) {
-        val prefs = SleepStorage.prefs(context)
-        if (!prefs.getBoolean("auto_enabled", true)) return
-
-        val now = System.currentTimeMillis()
-        val startHour = prefs.getInt("night_start_hour", 21)
-        val endHour = prefs.getInt("night_end_hour", 12)
-
-        if (isWithinNightWindow(now, startHour, endHour) && prefs.getLong("last_screen_off", 0L) == 0L) {
-            prefs.edit().putLong("last_screen_off", now).apply()
-            updateNotification("Экран заблокирован в ${SleepStorage.formatTime(now)}")
-        }
-    }
-
-    private fun handleUserPresent(context: Context) {
-        val prefs = SleepStorage.prefs(context)
-        if (!prefs.getBoolean("auto_enabled", true)) return
-
-        val lockTime = prefs.getLong("last_screen_off", 0L)
-        if (lockTime == 0L) return
-
-        val now = System.currentTimeMillis()
-        prefs.edit().remove("last_screen_off").apply()
-
-        val duration = now - lockTime
-        val minSleepMs = prefs.getInt("min_sleep_min", 60) * 60_000L
-
-        if (duration >= minSleepMs) {
-            SleepStorage.addSession(context, lockTime, now, "Авто (экран)")
-            updateNotification("Сон сохранён: ${SleepStorage.formatDuration(duration)}")
-        } else {
-            updateNotification("Авто-отслеживание сна активно")
-        }
-    }
-
-    private fun isWithinNightWindow(timestamp: Long, startHour: Int, endHour: Int): Boolean {
-        val cal = Calendar.getInstance().apply { timeInMillis = timestamp }
-        val hour = cal.get(Calendar.HOUR_OF_DAY)
-        return if (startHour <= endHour) {
-            hour in startHour..endHour
-        } else {
-            hour >= startHour || hour <= endHour
-        }
-    }
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -124,8 +101,7 @@ class ScreenSleepService : Service() {
             ).apply {
                 description = "Фоновый контроль блокировки и разблокировки экрана"
             }
-            val nm = getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(channel)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
 
@@ -145,7 +121,6 @@ class ScreenSleepService : Service() {
     }
 
     private fun updateNotification(text: String) {
-        val nm = getSystemService(NotificationManager::class.java)
-        nm.notify(NOTIFICATION_ID, buildNotification(text))
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(text))
     }
 }
