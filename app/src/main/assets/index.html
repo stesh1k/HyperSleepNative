@@ -23,13 +23,19 @@
     margin: 0;
     padding: 0;
     -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  input, select {
+    -webkit-user-select: auto;
+    user-select: auto;
   }
   body {
     background: var(--bg);
     color: var(--text);
     min-height: 100vh;
-    padding-bottom: 84px;
+    padding-bottom: 86px;
   }
   .header {
     padding: 18px 20px 12px;
@@ -43,11 +49,7 @@
     z-index: 10;
     border-bottom: 1px solid #141418;
   }
-  .logo {
-    font-size: 22px;
-    font-weight: 700;
-    letter-spacing: -0.4px;
-  }
+  .logo { font-size: 22px; font-weight: 700; letter-spacing: -0.4px; }
   .logo span { color: var(--accent); }
   .badge {
     font-size: 12px;
@@ -60,12 +62,7 @@
     align-items: center;
     gap: 6px;
   }
-  .dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--muted);
-  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
   .badge.on { color: #d8d3ff; border-color: rgba(124, 107, 255, 0.45); }
   .badge.on .dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
 
@@ -89,6 +86,41 @@
     justify-content: space-between;
   }
   .sub { font-size: 12px; color: var(--muted); line-height: 1.4; }
+
+  .banner-warn {
+    background: rgba(245, 158, 11, 0.1);
+    border: 1px solid rgba(245, 158, 11, 0.4);
+    border-radius: 16px;
+    padding: 13px 15px;
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .banner-active {
+    background: rgba(124, 107, 255, 0.1);
+    border: 1px solid rgba(124, 107, 255, 0.45);
+    border-radius: 16px;
+    padding: 13px 15px;
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .btn-mini {
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: none;
+    background: var(--accent);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .btn-mini.warn { background: var(--amber); color: #000; }
 
   .switch {
     position: relative;
@@ -118,11 +150,11 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 20px 10px 14px;
+    padding: 16px 10px 10px;
   }
   .sleep-btn {
-    width: 176px;
-    height: 176px;
+    width: 172px;
+    height: 172px;
     border-radius: 50%;
     border: 2px solid rgba(124, 107, 255, 0.5);
     background: radial-gradient(circle at 30% 30%, #1d1936, #0d0d12);
@@ -157,11 +189,15 @@
     border: 1px solid var(--border);
     border-radius: 14px;
     padding: 12px;
+    cursor: pointer;
+    transition: transform 0.12s;
   }
+  .cycle-item:active { transform: scale(0.97); }
   .cycle-item.best {
     border-color: rgba(124, 107, 255, 0.6);
     background: rgba(124, 107, 255, 0.08);
   }
+  .cycle-top { display: flex; align-items: center; justify-content: space-between; }
   .cycle-time { font-size: 20px; font-weight: 700; }
   .cycle-meta { font-size: 12px; color: var(--muted); margin-top: 3px; }
   .cycle-tag {
@@ -239,6 +275,7 @@
   .bar.good { background: var(--green); }
   .bar-lbl { font-size: 10px; color: var(--muted); margin-top: 6px; }
 
+  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
   .btn-primary {
     width: 100%;
     padding: 13px;
@@ -249,42 +286,70 @@
     font-size: 14px;
     font-weight: 600;
     cursor: pointer;
-    margin-bottom: 14px;
+    margin-bottom: 10px;
+  }
+  .btn-sec {
+    width: 100%;
+    padding: 11px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
   }
 
   .hist-item {
     background: var(--card);
     border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 12px 14px;
+    border-radius: 16px;
+    padding: 13px 14px;
     margin-bottom: 10px;
+  }
+  .hist-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
   }
-  .hist-main { font-size: 15px; font-weight: 600; }
+  .hist-main { font-size: 16px; font-weight: 700; }
   .hist-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
   .q-badge {
     font-size: 11px;
     padding: 3px 8px;
     border-radius: 8px;
     background: var(--card-2);
-    margin-right: 8px;
+    margin-right: 6px;
   }
   .del-btn {
     background: transparent;
     border: none;
     color: var(--muted);
     font-size: 16px;
-    padding: 4px 8px;
+    padding: 4px 6px;
     cursor: pointer;
   }
-
-  .sound-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
+  .hypno-wrap { margin-top: 10px; }
+  .hypno-bar {
+    display: flex;
+    height: 10px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: #1b1b24;
+    gap: 2px;
   }
+  .seg-sleep { background: var(--accent); height: 100%; border-radius: 4px; }
+  .seg-awake { background: var(--amber); height: 100%; border-radius: 4px; }
+  .hypno-legend {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 5px;
+  }
+  .awake-tag { color: var(--amber); font-weight: 500; }
+
+  .sound-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .sound-card {
     background: var(--card-2);
     border: 1px solid var(--border);
@@ -293,18 +358,10 @@
     text-align: center;
     cursor: pointer;
   }
-  .sound-card.active {
-    border-color: var(--accent);
-    background: rgba(124, 107, 255, 0.14);
-  }
+  .sound-card.active { border-color: var(--accent); background: rgba(124, 107, 255, 0.14); }
   .sound-icon { font-size: 28px; margin-bottom: 6px; }
   .sound-name { font-size: 14px; font-weight: 600; }
-  .pills {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 10px;
-  }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .pill {
     padding: 7px 12px;
     border-radius: 10px;
@@ -345,6 +402,25 @@
   .nav-btn.active { color: var(--accent); font-weight: 600; }
   .nav-btn span.ico { font-size: 20px; }
 
+  .toast {
+    position: fixed;
+    bottom: 80px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #1f1f29;
+    border: 1px solid var(--border);
+    color: #fff;
+    padding: 9px 16px;
+    border-radius: 999px;
+    font-size: 12px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+    z-index: 40;
+    white-space: nowrap;
+  }
+  .toast.show { opacity: 1; }
+
   .modal-bg {
     position: fixed;
     inset: 0;
@@ -384,6 +460,16 @@
 <div class="container">
   <!-- TAB 1: SLEEP -->
   <div id="tab-sleep" class="tab-content active">
+    <div id="batteryBanner" class="banner-warn" style="display:none">
+      <div class="sub" style="color:#fcd34d">Система может закрывать трекер ночью. Сними ограничение батареи.</div>
+      <button class="btn-mini warn" onclick="requestBattery()">Разрешить</button>
+    </div>
+
+    <div id="activeNightBanner" class="banner-active" style="display:none">
+      <div id="activeNightText" class="sub" style="color:#ddd6fe">Идёт ночной мониторинг...</div>
+      <button class="btn-mini" onclick="finishAutoNight()">Сохранить ночь</button>
+    </div>
+
     <div class="card">
       <div class="sleep-hero">
         <button id="sleepBtn" class="sleep-btn" onclick="toggleManual()">
@@ -399,7 +485,7 @@
         <span>Авто-сон по экрану</span>
         <div id="autoSwitch" class="switch" onclick="toggleAuto()"></div>
       </div>
-      <div id="autoSub" class="sub">Фиксирует блокировку экрана ночью и утреннюю разблокировку в фоне.</div>
+      <div id="autoSub" class="sub">Перерывы с телефоном от 5 до 60 мин учитываются как пробуждения внутри одной ночи.</div>
       <div class="ctrl-row">
         <span>Начало ночи</span>
         <div class="stepper">
@@ -417,6 +503,14 @@
         </div>
       </div>
       <div class="ctrl-row">
+        <span>Время на засыпание</span>
+        <div class="stepper">
+          <button class="step-btn" onclick="adjSetting('fall', -5)">−</button>
+          <span id="valFall" class="step-val">10 м</span>
+          <button class="step-btn" onclick="adjSetting('fall', 5)">+</button>
+        </div>
+      </div>
+      <div class="ctrl-row">
         <span>Мин. запись сна</span>
         <div class="stepper">
           <button class="step-btn" onclick="adjSetting('min', -15)">−</button>
@@ -427,8 +521,8 @@
     </div>
 
     <div class="card">
-      <div class="card-title"><span>Калькулятор пробуждения</span></div>
-      <div class="sub">Оптимальное время будильника (циклы по 90 мин + 15 мин на засыпание):</div>
+      <div class="card-title"><span>Калькулятор пробуждения</span><span class="sub">Тап = будильник</span></div>
+      <div class="sub">Нажми на время, чтобы сразу поставить системный будильник:</div>
       <div id="cyclesGrid" class="cycles-grid"></div>
     </div>
   </div>
@@ -452,7 +546,7 @@
 
     <div class="card">
       <div class="card-title">
-        <span>График за 7 записей</span>
+        <span>График за 7 ночей</span>
         <div class="stepper">
           <button class="step-btn" onclick="adjSetting('goal', -0.5)">−</button>
           <span style="font-size:12px;color:var(--muted)">Цель</span>
@@ -463,6 +557,10 @@
     </div>
 
     <button class="btn-primary" onclick="openModal()">+ Добавить сон вручную</button>
+    <div class="btn-row">
+      <button class="btn-sec" onclick="exportBackup()">Экспорт JSON</button>
+      <button class="btn-sec" onclick="importBackup()">Импорт JSON</button>
+    </div>
     <div id="historyList"></div>
   </div>
 
@@ -508,6 +606,8 @@
   <button class="nav-btn" onclick="switchTab('sounds', this)"><span class="ico">🎧</span><span>Звуки</span></button>
 </div>
 
+<div id="toast" class="toast"></div>
+
 <div id="modalBg" class="modal-bg" onclick="if(event.target===this) closeModal()">
   <div class="modal">
     <div class="card-title"><span>Добавить запись сна</span><span style="cursor:pointer" onclick="closeModal()">✕</span></div>
@@ -534,22 +634,26 @@
   let state = {
     autoEnabled: false,
     manualStart: 0,
-    lastScreenOff: 0,
+    sessionStart: 0,
+    wakeStart: 0,
     nightStartHour: 21,
     nightEndHour: 12,
     minSleepMin: 60,
+    fallAsleepMin: 10,
     sleepGoalHours: 8.0,
+    batteryUnrestricted: true,
     noiseMode: "off",
     noiseVolume: 50,
     noiseStopAtMs: 0,
     history: []
   };
   let selectedTimerMin = 30;
+  let toastTimer = null;
 
   function pad(n) { return String(n).padStart(2, "0"); }
 
   function formatDur(ms) {
-    const totalMin = Math.max(0, Math.floor(ms / 60000));
+    const totalMin = Math.max(0, Math.round(ms / 60000));
     return Math.floor(totalMin / 60) + "ч " + (totalMin % 60) + "м";
   }
 
@@ -563,11 +667,17 @@
     return pad(d.getDate()) + "." + pad(d.getMonth() + 1);
   }
 
+  window.showToast = function(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+  };
+
   window.syncFromAndroid = function() {
     if (window.Android && Android.getStateJson) {
-      try {
-        state = JSON.parse(Android.getStateJson());
-      } catch (e) {}
+      try { state = JSON.parse(Android.getStateJson()); } catch (e) {}
     }
     render();
   };
@@ -590,22 +700,44 @@
     render();
   }
 
+  function finishAutoNight() {
+    if (window.Android) {
+      state = JSON.parse(Android.finishAutoNightNow());
+      render();
+    }
+  }
+
+  function requestBattery() {
+    if (window.Android) Android.requestBatteryUnrestricted();
+  }
+
   function adjSetting(type, delta) {
     let s = state.nightStartHour;
     let e = state.nightEndHour;
     let m = state.minSleepMin;
+    let f = state.fallAsleepMin;
     let g = state.sleepGoalHours;
     if (type === "start") s = (s + delta + 24) % 24;
     if (type === "end") e = (e + delta + 24) % 24;
     if (type === "min") m = Math.max(15, Math.min(240, m + delta));
+    if (type === "fall") f = Math.max(0, Math.min(45, f + delta));
     if (type === "goal") g = Math.max(4.0, Math.min(12.0, Math.round((g + delta) * 10) / 10));
 
     if (window.Android) {
-      state = JSON.parse(Android.updateSettings(s, e, m, g));
+      state = JSON.parse(Android.updateSettings(s, e, m, f, g));
     } else {
-      state.nightStartHour = s; state.nightEndHour = e; state.minSleepMin = m; state.sleepGoalHours = g;
+      state.nightStartHour = s; state.nightEndHour = e;
+      state.minSleepMin = m; state.fallAsleepMin = f; state.sleepGoalHours = g;
     }
     render();
+  }
+
+  function setAlarm(h, m) {
+    if (window.Android) {
+      Android.setSystemAlarm(h, m);
+    } else {
+      showToast("Будильник на " + pad(h) + ":" + pad(m));
+    }
   }
 
   function selectNoise(mode) {
@@ -649,9 +781,8 @@
     end.setHours(eh, em, 0, 0);
     const start = new Date(end.getTime());
     start.setHours(sh, sm, 0, 0);
-    if (start.getTime() >= end.getTime()) {
-      start.setDate(start.getDate() - 1);
-    }
+    if (start.getTime() >= end.getTime()) start.setDate(start.getDate() - 1);
+
     if (window.Android) {
       state = JSON.parse(Android.addManualEntry(start.getTime(), end.getTime(), qVal));
     }
@@ -666,6 +797,14 @@
     }
   }
 
+  function exportBackup() {
+    if (window.Android) Android.triggerExportBackup();
+  }
+
+  function importBackup() {
+    if (window.Android) Android.triggerImportBackup();
+  }
+
   function switchTab(name, btn) {
     document.querySelectorAll(".tab-content").forEach(el => el.classList.remove("active"));
     document.getElementById("tab-" + name).classList.add("active");
@@ -674,38 +813,76 @@
   }
 
   function renderCycles() {
-    const base = Date.now() + 15 * 60000;
+    const base = Date.now() + (state.fallAsleepMin || 15) * 60000;
     const list = [3, 4, 5, 6];
     const grid = document.getElementById("cyclesGrid");
     grid.innerHTML = list.map(c => {
       const wake = new Date(base + c * 90 * 60000);
+      const hh = wake.getHours();
+      const mm = wake.getMinutes();
       const hrs = (c * 1.5).toFixed(1).replace(".0", "");
       const isBest = c === 5;
-      return '<div class="cycle-item ' + (isBest ? 'best' : '') + '">' +
-        '<div class="cycle-time">' + pad(wake.getHours()) + ':' + pad(wake.getMinutes()) + '</div>' +
+      return '<div class="cycle-item ' + (isBest ? 'best' : '') + '" onclick="setAlarm(' + hh + ',' + mm + ')">' +
+        '<div class="cycle-top"><span class="cycle-time">' + pad(hh) + ':' + pad(mm) + '</span><span>⏰</span></div>' +
         '<div class="cycle-meta">' + c + ' циклов • ' + hrs + ' ч сна</div>' +
         (isBest ? '<div class="cycle-tag">Оптимально</div>' : '') +
       '</div>';
     }).join("");
   }
 
+  function buildHypnogram(item) {
+    const segs = Array.isArray(item.segments) && item.segments.length > 0
+      ? item.segments
+      : [{ type: "sleep", start: item.start, end: item.end }];
+    const total = Math.max(1, item.end - item.start);
+    let awakeCount = 0;
+    let awakeMs = 0;
+
+    const bars = segs.map(s => {
+      const dur = Math.max(0, s.end - s.start);
+      const pct = Math.max(2, (dur / total) * 100).toFixed(2);
+      const isAwake = s.type === "awake";
+      if (isAwake) {
+        awakeCount++;
+        awakeMs += dur;
+      }
+      return '<div class="' + (isAwake ? 'seg-awake' : 'seg-sleep') + '" style="width:' + pct + '%"></div>';
+    }).join("");
+
+    const rightLbl = awakeCount > 0
+      ? '<span class="awake-tag">Пробуждений: ' + awakeCount + ' (' + Math.round(awakeMs / 60000) + ' м)</span>'
+      : '<span>Непрерывный сон</span>';
+
+    return '<div class="hypno-wrap">' +
+      '<div class="hypno-bar">' + bars + '</div>' +
+      '<div class="hypno-legend"><span>' + formatTime(item.start) + '</span>' + rightLbl + '<span>' + formatTime(item.end) + '</span></div>' +
+    '</div>';
+  }
+
   function render() {
+    document.getElementById("batteryBanner").style.display = state.batteryUnrestricted ? "none" : "flex";
+
+    const nightBanner = document.getElementById("activeNightBanner");
+    if (state.autoEnabled && state.sessionStart > 0) {
+      nightBanner.style.display = "flex";
+      const txt = document.getElementById("activeNightText");
+      if (state.wakeStart > 0) {
+        txt.textContent = "Сон с " + formatTime(state.sessionStart) + " • Экран открыт в " + formatTime(state.wakeStart);
+      } else {
+        txt.textContent = "Активная ночь с " + formatTime(state.sessionStart);
+      }
+    } else {
+      nightBanner.style.display = "none";
+    }
+
     const badge = document.getElementById("autoBadge");
     badge.classList.toggle("on", !!state.autoEnabled);
     document.getElementById("autoBadgeText").textContent = state.autoEnabled ? "Авто: Вкл" : "Авто: Выкл";
     document.getElementById("autoSwitch").classList.toggle("active", !!state.autoEnabled);
 
-    const sub = document.getElementById("autoSub");
-    if (state.autoEnabled && state.lastScreenOff > 0) {
-      sub.textContent = "Экран заблокирован в " + formatTime(state.lastScreenOff) + " — ждём утреннюю разблокировку.";
-    } else if (state.autoEnabled) {
-      sub.textContent = "Мониторинг активен: ждёт блокировку экрана в ночное окно.";
-    } else {
-      sub.textContent = "Включи, чтобы сон записывался сам по блокировке экрана ночью.";
-    }
-
     document.getElementById("valStart").textContent = pad(state.nightStartHour) + ":00";
     document.getElementById("valEnd").textContent = pad(state.nightEndHour) + ":00";
+    document.getElementById("valFall").textContent = state.fallAsleepMin + " м";
     document.getElementById("valMin").textContent = state.minSleepMin + " м";
 
     const btn = document.getElementById("sleepBtn");
@@ -714,10 +891,8 @@
       document.getElementById("sleepIcon").textContent = "☀️";
       document.getElementById("sleepLbl").textContent = "Проснуться";
       const sec = Math.max(0, Math.floor((Date.now() - state.manualStart) / 1000));
-      const hh = pad(Math.floor(sec / 3600));
-      const mm = pad(Math.floor((sec % 3600) / 60));
-      const ss = pad(sec % 60);
-      document.getElementById("sleepTimer").textContent = hh + ":" + mm + ":" + ss;
+      document.getElementById("sleepTimer").textContent =
+        pad(Math.floor(sec / 3600)) + ":" + pad(Math.floor((sec % 3600) / 60)) + ":" + pad(sec % 60);
     } else {
       btn.classList.remove("sleeping");
       document.getElementById("sleepIcon").textContent = "🌙";
@@ -757,14 +932,17 @@
     } else {
       histEl.innerHTML = hist.map((item, idx) =>
         '<div class="hist-item">' +
-          '<div>' +
-            '<div class="hist-main">' + formatDur(item.durationMs) + '</div>' +
-            '<div class="hist-sub">' + formatDate(item.start) + ' • ' + formatTime(item.start) + ' → ' + formatTime(item.end) + ' (' + (item.source || 'Авто') + ')</div>' +
+          '<div class="hist-head">' +
+            '<div>' +
+              '<div class="hist-main">' + formatDur(item.durationMs) + ' <span style="font-size:12px;font-weight:400;color:var(--muted)">чистого сна</span></div>' +
+              '<div class="hist-sub">' + formatDate(item.start) + ' • ' + (item.source || 'Авто') + '</div>' +
+            '</div>' +
+            '<div style="display:flex;align-items:center">' +
+              '<span class="q-badge">' + (item.quality || 'Нормально') + '</span>' +
+              '<button class="del-btn" onclick="delEntry(' + idx + ')">✕</button>' +
+            '</div>' +
           '</div>' +
-          '<div style="display:flex;align-items:center">' +
-            '<span class="q-badge">' + (item.quality || 'Нормально') + '</span>' +
-            '<button class="del-btn" onclick="delEntry(' + idx + ')">✕</button>' +
-          '</div>' +
+          buildHypnogram(item) +
         '</div>'
       ).join("");
     }
