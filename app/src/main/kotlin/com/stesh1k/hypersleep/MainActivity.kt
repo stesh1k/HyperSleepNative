@@ -12,7 +12,6 @@ import android.media.AudioTrack
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.PowerManager
 import android.provider.AlarmClock
 import android.provider.Settings
 import android.view.ViewGroup
@@ -35,145 +34,50 @@ import kotlin.random.Random
 object SleepStorage {
     private const val PREFS_NAME = "hypersleep_prefs"
     private const val KEY_HISTORY = "sleep_history"
-    private const val MIN_AWAKE_MS = 5 * 60_000L
-    private const val MAX_AWAKE_MS = 60 * 60_000L
+    private const val KEY_DELETED = "deleted_spans"
 
     fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    fun handleScreenOff(context: Context): String? {
-        val p = prefs(context)
-        if (!p.getBoolean("auto_enabled", false)) return null
-
-        flushExpiredSession(context)
-        val now = System.currentTimeMillis()
-        val sessionStart = p.getLong("session_start", 0L)
-
-        if (sessionStart == 0L) {
-            val startH = p.getInt("night_start_hour", 21)
-            val endH = p.getInt("night_end_hour", 12)
-            if (isWithinNightWindow(now, startH, endH)) {
-                p.edit()
-                    .putLong("session_start", now)
-                    .putLong("last_lock", now)
-                    .putLong("wake_start", 0L)
-                    .putString("segments_json", "[]")
-                    .apply()
-                return "Сон начался в ${formatTime(now)}"
-            }
-            return null
-        }
-
-        val wakeStart = p.getLong("wake_start", 0L)
-        if (wakeStart > 0L) {
-            val awakeDur = now - wakeStart
-            if (awakeDur > MIN_AWAKE_MS) {
-                val lastLock = p.getLong("last_lock", sessionStart)
-                val segs = JSONArray(p.getString("segments_json", "[]"))
-                if (wakeStart > lastLock) {
-                    segs.put(JSONObject().apply {
-                        put("type", "sleep")
-                        put("start", lastLock)
-                        put("end", wakeStart)
-                    })
-                }
-                segs.put(JSONObject().apply {
-                    put("type", "awake")
-                    put("start", wakeStart)
-                    put("end", now)
-                })
-                p.edit()
-                    .putString("segments_json", segs.toString())
-                    .putLong("last_lock", now)
-                    .putLong("wake_start", 0L)
-                    .apply()
-            } else {
-                p.edit().putLong("wake_start", 0L).apply()
-            }
-            return "Сон продолжается (с ${formatTime(sessionStart)})"
-        }
-        return null
+    fun isWithinNightWindow(timestamp: Long, startHour: Int, endHour: Int): Boolean {
+        val cal = Calendar.getInstance().apply { timeInMillis = timestamp }
+        val hour = cal.get(Calendar.HOUR_OF_DAY)
+        return if (startHour <= endHour) hour in startHour..endHour else hour >= startHour || hour <= endHour
     }
 
-    fun handleUserPresent(context: Context): String? {
+    fun upsertAutoSession(
+        context: Context,
+        startMs: Long,
+        endMs: Long,
+        sleepMs: Long,
+        source: String,
+        segments: JSONArray
+    ): Boolean {
+        if (endMs <= startMs || sleepMs <= 0L) return false
         val p = prefs(context)
-        if (!p.getBoolean("auto_enabled", false)) return null
+        if (isDeletedSpan(p, startMs, endMs)) return false
 
-        flushExpiredSession(context)
-        val sessionStart = p.getLong("session_start", 0L)
-        if (sessionStart == 0L) return null
-
-        val now = System.currentTimeMillis()
-        if (p.getLong("wake_start", 0L) == 0L) {
-            p.edit().putLong("wake_start", now).apply()
-        }
-        return "Пробуждение в ${formatTime(now)} • Ждём подтверждения"
-    }
-
-    fun flushExpiredSession(context: Context): Boolean {
-        val p = prefs(context)
-        val sessionStart = p.getLong("session_start", 0L)
-        val wakeStart = p.getLong("wake_start", 0L)
-        if (sessionStart > 0L && wakeStart > 0L) {
-            if (System.currentTimeMillis() - wakeStart > MAX_AWAKE_MS) {
-                return finalizeCurrentSession(context, forceNow = false)
-            }
-        }
-        return false
-    }
-
-    fun finalizeCurrentSession(context: Context, forceNow: Boolean): Boolean {
-        val p = prefs(context)
-        val rawStart = p.getLong("session_start", 0L)
-        if (rawStart == 0L) return false
-
-        val now = System.currentTimeMillis()
-        val wakeStart = p.getLong("wake_start", 0L)
-        val sessionEnd = if (!forceNow && wakeStart > rawStart) wakeStart else now
-        val lastLock = p.getLong("last_lock", rawStart)
-        val segs = JSONArray(p.getString("segments_json", "[]"))
-
-        if (sessionEnd > lastLock) {
-            segs.put(JSONObject().apply {
-                put("type", "sleep")
-                put("start", lastLock)
-                put("end", sessionEnd)
-            })
+        val list = loadList(p)
+        val idx = list.indexOfFirst {
+            it.optString("source") == source &&
+                it.optLong("start") <= endMs &&
+                it.optLong("end") >= startMs
         }
 
-        p.edit()
-            .remove("session_start")
-            .remove("last_lock")
-            .remove("wake_start")
-            .remove("segments_json")
-            .apply()
-
-        val fallAsleepMs = p.getInt("fall_asleep_min", 10) * 60_000L
-        var adjustedStart = rawStart
-        if (fallAsleepMs > 0L && segs.length() > 0) {
-            val first = segs.getJSONObject(0)
-            if (first.optString("type") == "sleep") {
-                val fStart = first.optLong("start")
-                val fEnd = first.optLong("end")
-                if (fEnd - fStart > fallAsleepMs + 5 * 60_000L) {
-                    first.put("start", fStart + fallAsleepMs)
-                    adjustedStart = fStart + fallAsleepMs
-                }
-            }
+        val item = buildItem(p, startMs, endMs, sleepMs, source, "", segments)
+        if (idx != -1) {
+            val old = list[idx]
+            val same = old.optLong("start") == startMs &&
+                old.optLong("end") == endMs &&
+                old.optLong("durationMs") == sleepMs &&
+                (old.optJSONArray("segments")?.length() ?: 0) == segments.length()
+            if (same) return false
+            list[idx] = item
+        } else {
+            list.add(item)
         }
 
-        var sleepMs = 0L
-        for (i in 0 until segs.length()) {
-            val s = segs.getJSONObject(i)
-            if (s.optString("type") == "sleep") {
-                sleepMs += (s.optLong("end") - s.optLong("start")).coerceAtLeast(0L)
-            }
-        }
-
-        val minSleepMs = p.getInt("min_sleep_min", 60) * 60_000L
-        if (sleepMs < minSleepMs || sessionEnd <= adjustedStart) return false
-
-        saveHistoryItem(context, adjustedStart, sessionEnd, sleepMs, "Авто (экран)", "", segs)
+        saveList(p, list)
         return true
     }
 
@@ -185,59 +89,24 @@ object SleepStorage {
         quality: String
     ) {
         if (endMs <= startMs) return
+        val p = prefs(context)
         val segs = JSONArray().put(JSONObject().apply {
             put("type", "sleep")
             put("start", startMs)
             put("end", endMs)
         })
-        saveHistoryItem(context, startMs, endMs, endMs - startMs, source, quality, segs)
-    }
-
-    private fun saveHistoryItem(
-        context: Context,
-        startMs: Long,
-        endMs: Long,
-        sleepMs: Long,
-        source: String,
-        quality: String,
-        segments: JSONArray
-    ) {
-        val p = prefs(context)
-        val arr = JSONArray(p.getString(KEY_HISTORY, "[]"))
-        val goalHours = p.getFloat("sleep_goal_hours", 8.0f)
-        val resolvedQuality = quality.ifBlank {
-            val ratio = sleepMs.toFloat() / (goalHours * 3_600_000f)
-            when {
-                ratio >= 0.90f -> "Отлично"
-                ratio >= 0.70f -> "Нормально"
-                else -> "Слабо"
-            }
-        }
-        val item = JSONObject().apply {
-            put("id", System.currentTimeMillis() + Random.nextInt(1000))
-            put("start", startMs)
-            put("end", endMs)
-            put("durationMs", sleepMs)
-            put("totalSpanMs", endMs - startMs)
-            put("source", source)
-            put("quality", resolvedQuality)
-            put("segments", segments)
-        }
-        val updated = JSONArray().put(item)
-        for (i in 0 until minOf(arr.length(), 89)) {
-            updated.put(arr.get(i))
-        }
-        p.edit().putString(KEY_HISTORY, updated.toString()).apply()
+        val list = loadList(p)
+        list.add(buildItem(p, startMs, endMs, endMs - startMs, source, quality, segs))
+        saveList(p, list)
     }
 
     fun deleteSession(context: Context, index: Int) {
         val p = prefs(context)
-        val arr = JSONArray(p.getString(KEY_HISTORY, "[]"))
-        val updated = JSONArray()
-        for (i in 0 until arr.length()) {
-            if (i != index) updated.put(arr.get(i))
-        }
-        p.edit().putString(KEY_HISTORY, updated.toString()).apply()
+        val list = loadList(p)
+        if (index !in list.indices) return
+        val removed = list.removeAt(index)
+        rememberDeletedSpan(p, removed.optLong("start"), removed.optLong("end"))
+        saveList(p, list)
     }
 
     fun exportBackupJson(context: Context): String {
@@ -254,21 +123,81 @@ object SleepStorage {
         return try {
             val root = JSONObject(raw)
             val arr = root.getJSONArray("history")
-            prefs(context).edit().putString(KEY_HISTORY, arr.toString()).apply()
+            prefs(context).edit()
+                .putString(KEY_HISTORY, arr.toString())
+                .remove(KEY_DELETED)
+                .apply()
             true
         } catch (_: Exception) {
             false
         }
     }
 
-    private fun isWithinNightWindow(timestamp: Long, startHour: Int, endHour: Int): Boolean {
-        val cal = Calendar.getInstance().apply { timeInMillis = timestamp }
-        val hour = cal.get(Calendar.HOUR_OF_DAY)
-        return if (startHour <= endHour) hour in startHour..endHour else hour >= startHour || hour <= endHour
+    private fun buildItem(
+        p: SharedPreferences,
+        startMs: Long,
+        endMs: Long,
+        sleepMs: Long,
+        source: String,
+        quality: String,
+        segments: JSONArray
+    ): JSONObject {
+        val goalHours = p.getFloat("sleep_goal_hours", 8.0f)
+        val resolvedQuality = quality.ifBlank {
+            val ratio = sleepMs.toFloat() / (goalHours * 3_600_000f)
+            when {
+                ratio >= 0.90f -> "Отлично"
+                ratio >= 0.70f -> "Нормально"
+                else -> "Слабо"
+            }
+        }
+        return JSONObject().apply {
+            put("id", System.currentTimeMillis() + Random.nextInt(1000))
+            put("start", startMs)
+            put("end", endMs)
+            put("durationMs", sleepMs)
+            put("totalSpanMs", endMs - startMs)
+            put("source", source)
+            put("quality", resolvedQuality)
+            put("segments", segments)
+        }
     }
 
-    fun formatTime(ms: Long): String =
-        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))
+    private fun loadList(p: SharedPreferences): MutableList<JSONObject> {
+        val arr = JSONArray(p.getString(KEY_HISTORY, "[]"))
+        val list = mutableListOf<JSONObject>()
+        for (i in 0 until arr.length()) list.add(arr.getJSONObject(i))
+        return list
+    }
+
+    private fun saveList(p: SharedPreferences, list: MutableList<JSONObject>) {
+        list.sortByDescending { it.optLong("end") }
+        val updated = JSONArray()
+        for (i in 0 until minOf(list.size, 90)) updated.put(list[i])
+        p.edit().putString(KEY_HISTORY, updated.toString()).apply()
+    }
+
+    private fun isDeletedSpan(p: SharedPreferences, startMs: Long, endMs: Long): Boolean {
+        val arr = JSONArray(p.getString(KEY_DELETED, "[]"))
+        for (i in 0 until arr.length()) {
+            val obj = arr.getJSONObject(i)
+            val dStart = obj.optLong("start")
+            val dEnd = obj.optLong("end")
+            if (dStart <= endMs && dEnd >= startMs) return true
+        }
+        return false
+    }
+
+    private fun rememberDeletedSpan(p: SharedPreferences, startMs: Long, endMs: Long) {
+        if (startMs <= 0L || endMs <= startMs) return
+        val arr = JSONArray(p.getString(KEY_DELETED, "[]"))
+        val updated = JSONArray().put(JSONObject().apply {
+            put("start", startMs)
+            put("end", endMs)
+        })
+        for (i in 0 until minOf(arr.length(), 24)) updated.put(arr.get(i))
+        p.edit().putString(KEY_DELETED, updated.toString()).apply()
+    }
 }
 class MainActivity : AppCompatActivity() {
 
@@ -285,9 +214,21 @@ class MainActivity : AppCompatActivity() {
 
     private var noiseThread: Thread? = null
 
-    private val notifPermissionLauncher = registerForActivityResult(
+    private val activityRecPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { }
+    ) { granted ->
+        if (granted) {
+            GoogleSleepHelper.subscribe(this) { ok ->
+                runOnUiThread {
+                    syncWeb()
+                    notifyWebToast(if (ok) "Google Sleep API подключён" else "Сервисы Google недоступны")
+                }
+            }
+        } else {
+            syncWeb()
+            notifyWebToast("Доступ не выдан — можно включить в настройках")
+        }
+    }
 
     private val exportBackupLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -329,10 +270,6 @@ class MainActivity : AppCompatActivity() {
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.parseColor("#0A0A0D")
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-
         webView = WebView(this).apply {
             setBackgroundColor(Color.BLACK)
             layoutParams = ViewGroup.LayoutParams(
@@ -355,24 +292,41 @@ class MainActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (webView.canGoBack()) {
-                    webView.goBack()
-                } else {
-                    finish()
-                }
+                if (webView.canGoBack()) webView.goBack() else finish()
             }
         })
     }
 
     override fun onResume() {
         super.onResume()
-        SleepStorage.flushExpiredSession(this)
+        val prefs = SleepStorage.prefs(this)
+        val mode = prefs.getString("tracking_mode", "usage")
+        if (mode == "usage" && UsageSleepAnalyzer.hasPermission(this)) {
+            syncUsageInBackground(showToast = false)
+        } else if (mode == "google" && GoogleSleepHelper.hasPermission(this)) {
+            if (!prefs.getBoolean("google_subscribed", false)) {
+                GoogleSleepHelper.subscribe(this) { runOnUiThread { syncWeb() } }
+            }
+        }
         syncWeb()
     }
 
     override fun onDestroy() {
         stopNoise()
         super.onDestroy()
+    }
+
+    private fun syncUsageInBackground(showToast: Boolean) {
+        thread(isDaemon = true) {
+            val count = UsageSleepAnalyzer.syncRecentSleep(this)
+            runOnUiThread {
+                syncWeb()
+                if (showToast) {
+                    val msg = if (count > 0) "Обновлено записей: $count" else "Новых ночей пока нет"
+                    notifyWebToast(msg)
+                }
+            }
+        }
     }
 
     private fun syncWeb() {
@@ -387,12 +341,6 @@ class MainActivity : AppCompatActivity() {
             webView.evaluateJavascript("if(window.showToast){window.showToast('$safe');}", null)
         }
     }
-
-    private fun isBatteryUnrestricted(): Boolean {
-        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        return pm.isIgnoringBatteryOptimizations(packageName)
-    }
-
     private fun startNoise(mode: String) {
         if (noiseMode == mode && noiseThread?.isAlive == true) return
         stopNoise()
@@ -422,15 +370,10 @@ class MainActivity : AppCompatActivity() {
             .build()
 
         track.play()
-                noiseThread = thread(isDaemon = true) {
+        noiseThread = thread(isDaemon = true) {
             val buffer = ShortArray(1024)
-            var b0 = 0f
-            var b1 = 0f
-            var b2 = 0f
-            var b3 = 0f
-            var b4 = 0f
-            var b5 = 0f
-            var b6 = 0f
+            var b0 = 0f; var b1 = 0f; var b2 = 0f
+            var b3 = 0f; var b4 = 0f; var b5 = 0f; var b6 = 0f
 
             while (noiseMode == mode) {
                 val stopAt = noiseStopAtMs
@@ -479,26 +422,105 @@ class MainActivity : AppCompatActivity() {
     inner class SleepAppBridge {
         @JavascriptInterface
         fun getStateJson(): String {
-            SleepStorage.flushExpiredSession(this@MainActivity)
             val prefs = SleepStorage.prefs(this@MainActivity)
             val historyArr = JSONArray(prefs.getString("sleep_history", "[]"))
             val obj = JSONObject().apply {
-                put("autoEnabled", prefs.getBoolean("auto_enabled", false))
+                put("trackingMode", prefs.getString("tracking_mode", "usage"))
+                put("usageGranted", UsageSleepAnalyzer.hasPermission(this@MainActivity))
+                put("googleGranted", GoogleSleepHelper.hasPermission(this@MainActivity))
+                put("googleSubscribed", prefs.getBoolean("google_subscribed", false))
+                put("googleLastPing", prefs.getLong("google_last_ping", 0L))
+                put("googleLastConf", prefs.getInt("google_last_conf", -1))
                 put("manualStart", prefs.getLong("manual_sleep_start", 0L))
-                put("sessionStart", prefs.getLong("session_start", 0L))
-                put("wakeStart", prefs.getLong("wake_start", 0L))
                 put("nightStartHour", prefs.getInt("night_start_hour", 21))
                 put("nightEndHour", prefs.getInt("night_end_hour", 12))
                 put("minSleepMin", prefs.getInt("min_sleep_min", 60))
                 put("fallAsleepMin", prefs.getInt("fall_asleep_min", 10))
                 put("sleepGoalHours", prefs.getFloat("sleep_goal_hours", 8.0f).toDouble())
-                put("batteryUnrestricted", isBatteryUnrestricted())
                 put("noiseMode", noiseMode)
                 put("noiseVolume", (noiseVolume * 100).toInt())
                 put("noiseStopAtMs", noiseStopAtMs)
                 put("history", historyArr)
             }
             return obj.toString()
+        }
+        @JavascriptInterface
+        fun selectTrackingMode(mode: String): String {
+            val clean = if (mode in listOf("usage", "google", "off")) mode else "usage"
+            SleepStorage.prefs(this@MainActivity).edit().putString("tracking_mode", clean).apply()
+            when (clean) {
+                "usage" -> {
+                    GoogleSleepHelper.unsubscribe(this@MainActivity)
+                    if (UsageSleepAnalyzer.hasPermission(this@MainActivity)) {
+                        syncUsageInBackground(showToast = true)
+                    } else {
+                        requestUsagePermission()
+                    }
+                }
+                "google" -> {
+                    if (GoogleSleepHelper.hasPermission(this@MainActivity)) {
+                        GoogleSleepHelper.subscribe(this@MainActivity) { ok ->
+                            runOnUiThread {
+                                syncWeb()
+                                notifyWebToast(if (ok) "Google Sleep API активен" else "Ошибка сервисов Google")
+                            }
+                        }
+                    } else {
+                        requestGooglePermission()
+                    }
+                }
+                else -> GoogleSleepHelper.unsubscribe(this@MainActivity)
+            }
+            return getStateJson()
+        }
+
+        @JavascriptInterface
+        fun requestUsagePermission() {
+            runOnUiThread {
+                try {
+                    startActivity(
+                        Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:$packageName"))
+                    )
+                } catch (_: Exception) {
+                    try {
+                        startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                    } catch (_: Exception) {
+                        notifyWebToast("Открой «Доступ к данным об использовании» в настройках")
+                    }
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun requestGooglePermission() {
+            runOnUiThread {
+                if (GoogleSleepHelper.hasPermission(this@MainActivity)) {
+                    GoogleSleepHelper.subscribe(this@MainActivity) { ok ->
+                        runOnUiThread {
+                            syncWeb()
+                            notifyWebToast(if (ok) "Google Sleep API активен" else "Сервисы Google недоступны")
+                        }
+                    }
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    activityRecPermissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun syncNow() {
+            val mode = SleepStorage.prefs(this@MainActivity).getString("tracking_mode", "usage")
+            if (mode == "usage") {
+                if (UsageSleepAnalyzer.hasPermission(this@MainActivity)) {
+                    syncUsageInBackground(showToast = true)
+                } else {
+                    requestUsagePermission()
+                }
+            } else if (mode == "google") {
+                requestGooglePermission()
+            } else {
+                runOnUiThread { notifyWebToast("Сначала выбери метод отслеживания") }
+            }
         }
 
         @JavascriptInterface
@@ -511,39 +533,6 @@ class MainActivity : AppCompatActivity() {
             } else {
                 prefs.edit().remove("manual_sleep_start").apply()
                 SleepStorage.addSessionWithQuality(this@MainActivity, manualStart, now, "Вручную", "")
-            }
-            return getStateJson()
-        }
-
-        @JavascriptInterface
-        fun finishAutoNightNow(): String {
-            val saved = SleepStorage.finalizeCurrentSession(this@MainActivity, forceNow = true)
-            runOnUiThread {
-                notifyWebToast(if (saved) "Ночь сохранена в статистику" else "Слишком короткий сон для сохранения")
-            }
-            return getStateJson()
-        }
-        @JavascriptInterface
-        fun toggleAutoService(): String {
-            val prefs = SleepStorage.prefs(this@MainActivity)
-            val enabled = prefs.getBoolean("auto_enabled", false)
-            val serviceIntent = Intent(this@MainActivity, ScreenSleepService::class.java)
-            if (!enabled) {
-                prefs.edit().putBoolean("auto_enabled", true).apply()
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    startForegroundService(serviceIntent)
-                } else {
-                    startService(serviceIntent)
-                }
-            } else {
-                prefs.edit()
-                    .putBoolean("auto_enabled", false)
-                    .remove("session_start")
-                    .remove("last_lock")
-                    .remove("wake_start")
-                    .remove("segments_json")
-                    .apply()
-                stopService(serviceIntent)
             }
             return getStateJson()
         }
@@ -580,31 +569,17 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun setSystemAlarm(hour: Int, minute: Int) {
-            try {
-                val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
-                    putExtra(AlarmClock.EXTRA_HOUR, hour.coerceIn(0, 23))
-                    putExtra(AlarmClock.EXTRA_MINUTES, minute.coerceIn(0, 59))
-                    putExtra(AlarmClock.EXTRA_MESSAGE, "HyperSleep")
-                    putExtra(AlarmClock.EXTRA_SKIP_UI, false)
-                }
-                startActivity(intent)
-            } catch (_: Exception) {
-                runOnUiThread { notifyWebToast("Не удалось открыть приложение Часы") }
-            }
-        }
-
-        @JavascriptInterface
-        fun requestBatteryUnrestricted() {
-            try {
-                val intent = Intent(
-                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                    Uri.parse("package:$packageName")
-                )
-                startActivity(intent)
-            } catch (_: Exception) {
+            runOnUiThread {
                 try {
-                    startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
+                        putExtra(AlarmClock.EXTRA_HOUR, hour.coerceIn(0, 23))
+                        putExtra(AlarmClock.EXTRA_MINUTES, minute.coerceIn(0, 59))
+                        putExtra(AlarmClock.EXTRA_MESSAGE, "HyperSleep")
+                        putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                    }
+                    startActivity(intent)
                 } catch (_: Exception) {
+                    notifyWebToast("Не удалось открыть приложение Часы")
                 }
             }
         }
