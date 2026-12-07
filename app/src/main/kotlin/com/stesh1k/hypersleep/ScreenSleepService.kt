@@ -20,9 +20,11 @@ import com.google.android.gms.location.SleepSegmentEvent
 import com.google.android.gms.location.SleepSegmentRequest
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.Calendar
 
 class GoogleSleepReceiver : BroadcastReceiver() {
+
+    private data class ClassifyPoint(val ts: Long, val conf: Int, val motion: Int)
+
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
             val mode = SleepStorage.prefs(context).getString("tracking_mode", "usage")
@@ -35,11 +37,26 @@ class GoogleSleepReceiver : BroadcastReceiver() {
         val prefs = SleepStorage.prefs(context)
         if (SleepClassifyEvent.hasEvents(intent)) {
             val list = SleepClassifyEvent.extractEvents(intent)
-            val last = list.lastOrNull()
-            if (last != null) {
+            if (list.isNotEmpty()) {
+                val last = list.last()
+                val existing = JSONArray(prefs.getString("google_classify_log", "[]"))
+                val cutoff = System.currentTimeMillis() - 36 * 3_600_000L
+                val updated = JSONArray()
+                for (i in 0 until existing.length()) {
+                    val obj = existing.getJSONObject(i)
+                    if (obj.optLong("ts") >= cutoff) updated.put(obj)
+                }
+                for (ev in list) {
+                    updated.put(JSONObject().apply {
+                        put("ts", ev.timestampMillis)
+                        put("conf", ev.confidence)
+                        put("motion", ev.motion)
+                    })
+                }
                 prefs.edit()
                     .putLong("google_last_ping", last.timestampMillis)
                     .putInt("google_last_conf", last.confidence)
+                    .putString("google_classify_log", updated.toString())
                     .apply()
             }
         }
@@ -53,21 +70,76 @@ class GoogleSleepReceiver : BroadcastReceiver() {
                 val end = ev.endTimeMillis
                 val dur = end - start
                 if (dur < minSleepMs || dur > 16 * 3_600_000L) continue
-                val segs = JSONArray().put(JSONObject().apply {
-                    put("type", "sleep")
-                    put("start", start)
-                    put("end", end)
-                })
+
+                val (segs, netSleepMs) = buildSegmentsFromClassify(
+                    prefs.getString("google_classify_log", "[]") ?: "[]",
+                    start,
+                    end
+                )
                 SleepStorage.upsertAutoSession(
                     context = context,
                     startMs = start,
                     endMs = end,
-                    sleepMs = dur,
+                    sleepMs = if (netSleepMs >= minSleepMs) netSleepMs else dur,
                     source = "Google Sleep API",
                     segments = segs
                 )
             }
         }
+    }
+
+    private fun buildSegmentsFromClassify(
+        rawLog: String,
+        start: Long,
+        end: Long
+    ): Pair<JSONArray, Long> {
+        val arr = JSONArray(rawLog)
+        val pts = mutableListOf<ClassifyPoint>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val ts = o.optLong("ts")
+            if (ts in start..end) {
+                pts.add(ClassifyPoint(ts, o.optInt("conf", 80), o.optInt("motion", 1)))
+            }
+        }
+        pts.sortBy { it.ts }
+
+        if (pts.size < 2) {
+            val single = JSONArray().put(JSONObject().apply {
+                put("type", "sleep")
+                put("start", start)
+                put("end", end)
+            })
+            return Pair(single, end - start)
+        }
+
+        data class Bucket(val type: String, val start: Long, val end: Long)
+        val rawBuckets = mutableListOf<Bucket>()
+        for (i in pts.indices) {
+            val bStart = if (i == 0) start else (pts[i - 1].ts + pts[i].ts) / 2L
+            val bEnd = if (i == pts.lastIndex) end else (pts[i].ts + pts[i + 1].ts) / 2L
+            if (bEnd <= bStart) continue
+            val isAwake = pts[i].conf < 45 || (pts[i].conf < 60 && pts[i].motion >= 4)
+            val type = if (isAwake) "awake" else "sleep"
+            val prev = rawBuckets.lastOrNull()
+            if (prev != null && prev.type == type) {
+                rawBuckets[rawBuckets.lastIndex] = Bucket(type, prev.start, bEnd)
+            } else {
+                rawBuckets.add(Bucket(type, bStart, bEnd))
+            }
+        }
+
+        val segs = JSONArray()
+        var sleepMs = 0L
+        for (b in rawBuckets) {
+            segs.put(JSONObject().apply {
+                put("type", b.type)
+                put("start", b.start)
+                put("end", b.end)
+            })
+            if (b.type == "sleep") sleepMs += (b.end - b.start)
+        }
+        return Pair(segs, if (sleepMs > 0L) sleepMs else (end - start))
     }
 }
 
@@ -123,9 +195,10 @@ object GoogleSleepHelper {
 }
 object UsageSleepAnalyzer {
     private const val LOOKBACK_MS = 36 * 3_600_000L
-    private const val MIN_AWAKE_MS = 5 * 60_000L
-    private const val MAX_AWAKE_MS = 60 * 60_000L
-    private const val MIN_SLEEP_BLOCK_MS = 25 * 60_000L
+    private const val MIN_AWAKE_MS = 2 * 60_000L
+    private const val MAX_AWAKE_MS = 75 * 60_000L
+    private const val MIN_FIRST_SLEEP_MS = 25 * 60_000L
+    private const val MIN_NEXT_SLEEP_MS = 10 * 60_000L
     private const val MAX_NIGHT_SPAN_MS = 16 * 3_600_000L
 
     private data class Interval(val start: Long, val end: Long)
@@ -159,39 +232,63 @@ object UsageSleepAnalyzer {
 
         val rawOff = mutableListOf<Interval>()
         var offStart = -1L
+        var screenOnStart = -1L
+        var unlockedSinceOff = false
         val ev = UsageEvents.Event()
 
         while (usageEvents.hasNextEvent()) {
             usageEvents.getNextEvent(ev)
             when (ev.eventType) {
                 UsageEvents.Event.SCREEN_NON_INTERACTIVE -> {
-                    if (offStart == -1L) offStart = ev.timeStamp
+                    if (offStart == -1L) {
+                        offStart = ev.timeStamp
+                    } else if (screenOnStart > offStart) {
+                        val awakeDur = ev.timeStamp - screenOnStart
+                        if (unlockedSinceOff || awakeDur >= 90_000L) {
+                            rawOff.add(Interval(offStart, screenOnStart))
+                            offStart = ev.timeStamp
+                        }
+                    }
+                    screenOnStart = -1L
+                    unlockedSinceOff = false
                 }
-                UsageEvents.Event.SCREEN_INTERACTIVE,
+                UsageEvents.Event.SCREEN_INTERACTIVE -> {
+                    if (offStart != -1L && screenOnStart == -1L) {
+                        screenOnStart = ev.timeStamp
+                    }
+                }
                 UsageEvents.Event.KEYGUARD_HIDDEN,
                 UsageEvents.Event.ACTIVITY_RESUMED -> {
-                    if (offStart != -1L && ev.timeStamp > offStart) {
-                        rawOff.add(Interval(offStart, ev.timeStamp))
+                    if (offStart != -1L) {
+                        unlockedSinceOff = true
+                        val wakeTs = if (screenOnStart > offStart) screenOnStart else ev.timeStamp
+                        if (wakeTs > offStart) {
+                            rawOff.add(Interval(offStart, wakeTs))
+                        }
                         offStart = -1L
+                        screenOnStart = -1L
+                        unlockedSinceOff = false
                     }
                 }
             }
         }
 
         val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-        if (offStart != -1L && pm.isInteractive && now > offStart) {
-            rawOff.add(Interval(offStart, now))
+        if (offStart != -1L && pm.isInteractive) {
+            val wakeTs = if (screenOnStart > offStart) screenOnStart else now
+            if ((unlockedSinceOff || (now - wakeTs) >= 60_000L) && wakeTs > offStart) {
+                rawOff.add(Interval(offStart, wakeTs))
+            }
         }
         if (rawOff.isEmpty()) return 0
 
-        // 1. Склеиваем короткие проверки телефона (<= 5 мин) в единый сон
         val merged = mutableListOf<Interval>()
         for (block in rawOff) {
             if (merged.isEmpty()) {
                 merged.add(block)
             } else {
                 val prev = merged.last()
-                if (block.start - prev.end <= MIN_AWAKE_MS) {
+                if (block.start - prev.end < MIN_AWAKE_MS) {
                     merged[merged.lastIndex] = Interval(prev.start, maxOf(prev.end, block.end))
                 } else {
                     merged.add(block)
@@ -199,8 +296,7 @@ object UsageSleepAnalyzer {
             }
         }
 
-        // 2. Отсекаем короткие блокировки (например, телефон в кармане < 25 мин)
-        val sleepBlocks = merged.filter { it.end - it.start >= MIN_SLEEP_BLOCK_MS }
+        val sleepBlocks = merged.filter { it.end - it.start >= MIN_NEXT_SLEEP_MS }
         if (sleepBlocks.isEmpty()) return 0
 
         val prefs = SleepStorage.prefs(context)
@@ -209,22 +305,22 @@ object UsageSleepAnalyzer {
         val minSleepMs = prefs.getInt("min_sleep_min", 60) * 60_000L
         val fallAsleepMs = prefs.getInt("fall_asleep_min", 10) * 60_000L
 
-        // 3. Собираем ночные сессии с учётом пробуждений 5..60 мин
         val sessions = mutableListOf<MutableList<Interval>>()
         for (block in sleepBlocks) {
             val current = sessions.lastOrNull()
             if (current != null) {
                 val prev = current.last()
                 val gap = block.start - prev.end
-                val canMerge = gap in 1..MAX_AWAKE_MS &&
-                    SleepStorage.isWithinNightWindow(block.start, startH, endH) &&
+                val canMerge = gap in MIN_AWAKE_MS..MAX_AWAKE_MS &&
                     (block.end - current.first().start) <= MAX_NIGHT_SPAN_MS
                 if (canMerge) {
                     current.add(block)
                     continue
                 }
             }
-            if (SleepStorage.isWithinNightWindow(block.start, startH, endH)) {
+            if ((block.end - block.start) >= MIN_FIRST_SLEEP_MS &&
+                SleepStorage.isWithinNightWindow(block.start, startH, endH)
+            ) {
                 sessions.add(mutableListOf(block))
             }
         }
