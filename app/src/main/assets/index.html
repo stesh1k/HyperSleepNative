@@ -27,7 +27,7 @@
   .logo { font-size: 22px; font-weight: 700; letter-spacing: -0.4px; }
   .logo span { color: var(--accent); }
   .badge {
-    font-size: 12px; padding: 5px 10px; border-radius: 999px;
+    font-size: 12px; padding: 5px 10px; border-radius: 999px; cursor: pointer;
     background: var(--card-2); border: 1px solid var(--border); color: var(--muted);
     display: flex; align-items: center; gap: 6px;
   }
@@ -40,11 +40,23 @@
   .tab-content.active { display: block; }
   .card { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 16px; margin-bottom: 14px; }
   .card-title { font-size: 15px; font-weight: 600; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; }
-  .sub { font-size: 12px; color: var(--muted); line-height: 1.4; }
+  .sub { font-size: 12px; color: var(--muted); line-height: 1.45; }
 
-  .sleep-hero { display: flex; flex-direction: column; align-items: center; padding: 14px 10px 8px; }
+  .alert-banner {
+    background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.35);
+    border-radius: 16px; padding: 13px 14px; margin-bottom: 14px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .alert-banner.hidden { display: none; }
+  .alert-txt { font-size: 12px; color: #fde68a; line-height: 1.4; }
+  .alert-btn {
+    padding: 8px 12px; border-radius: 10px; border: none; background: var(--amber);
+    color: #000; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer;
+  }
+
+  .sleep-hero { display: flex; flex-direction: column; align-items: center; padding: 16px 10px 10px; }
   .sleep-btn {
-    width: 168px; height: 168px; border-radius: 50%;
+    width: 176px; height: 176px; border-radius: 50%;
     border: 2px solid rgba(124, 107, 255, 0.5);
     background: radial-gradient(circle at 30% 30%, #1d1936, #0d0d12);
     box-shadow: 0 0 32px var(--accent-glow); color: var(--text);
@@ -57,7 +69,7 @@
     background: radial-gradient(circle at 30% 30%, #102a1c, #0b0f0d);
     box-shadow: 0 0 32px rgba(34, 197, 94, 0.22);
   }
-  .sleep-btn .icon { font-size: 32px; }
+  .sleep-btn .icon { font-size: 34px; }
   .sleep-btn .lbl { font-size: 16px; font-weight: 700; }
   .sleep-btn .timer { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
@@ -85,7 +97,12 @@
   .method-card.active .method-radio::after {
     content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--accent);
   }
-  .method-desc { font-size: 11px; color: var(--muted); margin-top: 8px; padding-top: 8px; border-top: 1px solid #22222c; }
+  .method-desc { font-size: 11px; color: var(--muted); margin-top: 8px; padding-top: 8px; border-top: 1px solid #22222c; line-height: 1.4; }
+  .help-pill {
+    display: inline-block; margin-top: 8px; padding: 5px 10px; border-radius: 8px;
+    background: rgba(124, 107, 255, 0.18); border: 1px solid rgba(124, 107, 255, 0.4);
+    color: #d8d3ff; font-size: 11px; font-weight: 600; cursor: pointer;
+  }
   .method-actions { display: flex; gap: 8px; margin-top: 12px; }
   .btn-mini {
     flex: 1; padding: 10px 12px; border-radius: 11px; border: none;
@@ -119,9 +136,9 @@
   .bar.good { background: var(--green); }
   .bar-lbl { font-size: 10px; color: var(--muted); margin-top: 6px; }
 
-  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
-  .btn-primary { width: 100%; padding: 13px; border-radius: 14px; border: none; background: var(--accent); color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; margin-bottom: 10px; }
-  .btn-sec { width: 100%; padding: 11px; border-radius: 12px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-size: 13px; font-weight: 500; cursor: pointer; }
+  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .btn-primary { width: 100%; padding: 13px; border-radius: 14px; border: none; background: var(--accent); color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; margin-bottom: 12px; }
+  .btn-sec { width: 100%; padding: 11px; border-radius: 12px; border: 1px solid var(--border); background: var(--card-2); color: var(--text); font-size: 13px; font-weight: 500; cursor: pointer; }
 
   .hist-item { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 13px 14px; margin-bottom: 10px; }
   .hist-head { display: flex; align-items: center; justify-content: space-between; }
@@ -133,8 +150,13 @@
   .hypno-bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: #1b1b24; gap: 2px; }
   .seg-sleep { background: var(--accent); height: 100%; border-radius: 4px; }
   .seg-awake { background: var(--amber); height: 100%; border-radius: 4px; }
-  .hypno-legend { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 5px; }
-  .awake-tag { color: var(--amber); font-weight: 500; }
+  .hypno-legend { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .awake-tag { color: var(--amber); font-weight: 600; }
+  .awake-details {
+    margin-top: 7px; padding: 7px 10px; border-radius: 10px;
+    background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.22);
+    font-size: 11px; color: #fcd34d; line-height: 1.4;
+  }
 
   .sound-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .sound-card { background: var(--card-2); border: 1px solid var(--border); border-radius: 16px; padding: 16px 12px; text-align: center; cursor: pointer; }
@@ -147,31 +169,41 @@
   input[type="range"] { width: 100%; accent-color: var(--accent); margin-top: 8px; }
 
   .nav { position: fixed; bottom: 0; left: 0; right: 0; height: 68px; background: #0a0a0d; border-top: 1px solid #191920; display: flex; justify-content: space-around; align-items: center; z-index: 20; }
-  .nav-btn { background: none; border: none; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; cursor: pointer; padding: 6px 18px; }
+  .nav-btn { background: none; border: none; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; cursor: pointer; padding: 6px 12px; }
   .nav-btn.active { color: var(--accent); font-weight: 600; }
   .nav-btn span.ico { font-size: 20px; }
 
   .toast { position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%); background: #1f1f29; border: 1px solid var(--border); color: #fff; padding: 9px 16px; border-radius: 999px; font-size: 12px; opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 40; white-space: nowrap; }
   .toast.show { opacity: 1; }
 
-  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none; align-items: flex-end; z-index: 30; }
+  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.82); display: none; align-items: flex-end; z-index: 30; }
   .modal-bg.open { display: flex; }
-  .modal { width: 100%; background: #121217; border-top: 1px solid var(--border); border-radius: 22px 22px 0 0; padding: 20px; }
+  .modal { width: 100%; max-height: 85vh; overflow-y: auto; background: #121217; border-top: 1px solid var(--border); border-radius: 22px 22px 0 0; padding: 20px; }
   .field { margin-bottom: 12px; }
   .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
   .field input, .field select { width: 100%; padding: 11px; border-radius: 12px; border: 1px solid var(--border); background: var(--card-2); color: var(--text); font-size: 14px; }
+  .guide-step { display: flex; gap: 10px; margin-bottom: 12px; font-size: 13px; line-height: 1.45; color: #e4e4ea; }
+  .guide-num {
+    width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff;
+    font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px;
+  }
 </style>
 </head>
 <body>
 
 <div class="header">
   <div class="logo">Hyper<span>Sleep</span></div>
-  <div id="modeBadge" class="badge"><span class="dot"></span><span id="modeBadgeText">Загрузка...</span></div>
+  <div id="modeBadge" class="badge" onclick="switchTab('settings')"><span class="dot"></span><span id="modeBadgeText">Загрузка...</span></div>
 </div>
 
 <div class="container">
   <!-- TAB 1: SLEEP -->
   <div id="tab-sleep" class="tab-content active">
+    <div id="setupAlert" class="alert-banner hidden">
+      <div class="alert-txt">Авто-отслеживание сна пока не настроено — выбери метод в настройках.</div>
+      <button class="alert-btn" onclick="switchTab('settings')">Настроить</button>
+    </div>
+
     <div class="card">
       <div class="sleep-hero">
         <button id="sleepBtn" class="sleep-btn" onclick="toggleManual()">
@@ -179,77 +211,6 @@
           <span id="sleepLbl" class="lbl">Лечь спать</span>
           <span id="sleepTimer" class="timer">Ручной таймер</span>
         </button>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-title"><span>Метод отслеживания сна</span></div>
-      <div class="sub">При выборе метода убедись, что разрешение выдано. Фоновая служба больше не требуется.</div>
-
-      <div id="cardUsage" class="method-card" onclick="selectMode('usage')">
-        <div class="method-top">
-          <div class="method-ico">📱</div>
-          <div class="method-info">
-            <div class="method-name">Алгоритм HyperSleep</div>
-            <div id="statusUsage" class="method-status warn">Нет доступа</div>
-          </div>
-          <div class="method-radio"></div>
-        </div>
-        <div class="method-desc">Необходимые данные: Данные об использовании. Считывает системный журнал экрана и пробуждения 5–60 мин.</div>
-      </div>
-
-      <div id="cardGoogle" class="method-card" onclick="selectMode('google')">
-        <div class="method-top">
-          <div class="method-ico">🏃</div>
-          <div class="method-info">
-            <div class="method-name">Google Sleep API</div>
-            <div id="statusGoogle" class="method-status warn">Нет доступа</div>
-          </div>
-          <div class="method-radio"></div>
-        </div>
-        <div id="descGoogle" class="method-desc">Необходимые данные: Распознавание деятельности. Учитывает свет, движение и экран через сервисы Google.</div>
-      </div>
-
-      <div class="method-actions">
-        <button id="btnSync" class="btn-mini" onclick="syncNow()">Проверить сон сейчас</button>
-        <button id="btnOff" class="btn-mini sec" onclick="selectMode('off')">Выкл</button>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-title"><span>Параметры ночного окна</span></div>
-      <div class="sub">После «Конца утра» дневной сон автоматически не засчитывается — только через ручную кнопку выше.</div>
-      <div class="ctrl-row">
-        <span>Начало ночи</span>
-        <div class="stepper">
-          <button class="step-btn" onclick="adjSetting('start', -1)">−</button>
-          <span id="valStart" class="step-val">21:00</span>
-          <button class="step-btn" onclick="adjSetting('start', 1)">+</button>
-        </div>
-      </div>
-      <div class="ctrl-row">
-        <span>Конец утра</span>
-        <div class="stepper">
-          <button class="step-btn" onclick="adjSetting('end', -1)">−</button>
-          <span id="valEnd" class="step-val">12:00</span>
-          <button class="step-btn" onclick="adjSetting('end', 1)">+</button>
-        </div>
-      </div>
-      <div class="ctrl-row">
-        <span>Время на засыпание</span>
-        <div class="stepper">
-          <button class="step-btn" onclick="adjSetting('fall', -5)">−</button>
-          <span id="valFall" class="step-val">10 м</span>
-          <button class="step-btn" onclick="adjSetting('fall', 5)">+</button>
-        </div>
-      </div>
-      <div class="ctrl-row">
-        <span>Мин. запись сна</span>
-        <div class="stepper">
-          <button class="step-btn" onclick="adjSetting('min', -15)">−</button>
-          <span id="valMin" class="step-val">60 м</span>
-          <button class="step-btn" onclick="adjSetting('min', 15)">+</button>
-        </div>
       </div>
     </div>
 
@@ -290,10 +251,6 @@
     </div>
 
     <button class="btn-primary" onclick="openModal()">+ Добавить сон вручную</button>
-    <div class="btn-row">
-      <button class="btn-sec" onclick="exportBackup()">Экспорт JSON</button>
-      <button class="btn-sec" onclick="importBackup()">Импорт JSON</button>
-    </div>
     <div id="historyList"></div>
   </div>
 
@@ -331,16 +288,103 @@
       </div>
     </div>
   </div>
+
+  <!-- TAB 4: SETTINGS -->
+  <div id="tab-settings" class="tab-content">
+    <div class="card">
+      <div class="card-title"><span>Метод отслеживания сна</span></div>
+      <div class="sub">Оба метода работают без постоянной фоновой службы и фиксируют ночные пробуждения.</div>
+
+      <div id="cardUsage" class="method-card" onclick="selectMode('usage')">
+        <div class="method-top">
+          <div class="method-ico">📱</div>
+          <div class="method-info">
+            <div class="method-name">Алгоритм HyperSleep</div>
+            <div id="statusUsage" class="method-status warn">Нет доступа</div>
+          </div>
+          <div class="method-radio"></div>
+        </div>
+        <div class="method-desc">
+          Необходимые данные: Данные об использовании. Точно фиксирует разблокировки ночью от 2 до 75 мин.
+          <div><span class="help-pill" onclick="event.stopPropagation(); openHelpModal()">? Как разблокировать доступ</span></div>
+        </div>
+      </div>
+
+      <div id="cardGoogle" class="method-card" onclick="selectMode('google')">
+        <div class="method-top">
+          <div class="method-ico">🏃</div>
+          <div class="method-info">
+            <div class="method-name">Google Sleep API</div>
+            <div id="statusGoogle" class="method-status warn">Нет доступа</div>
+          </div>
+          <div class="method-radio"></div>
+        </div>
+        <div class="method-desc">Необходимые данные: Распознавание деятельности. Анализирует свет, движение и экран через сервисы Google.</div>
+      </div>
+
+      <div class="method-actions">
+        <button id="btnSync" class="btn-mini" onclick="syncNow()">Проверить сон сейчас</button>
+        <button id="btnOff" class="btn-mini sec" onclick="selectMode('off')">Выкл</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>Параметры ночного окна</span></div>
+      <div class="sub">После «Конца утра» дневной сон автоматически не засчитывается — только через ручную кнопку.</div>
+      <div class="ctrl-row">
+        <span>Начало ночи</span>
+        <div class="stepper">
+          <button class="step-btn" onclick="adjSetting('start', -1)">−</button>
+          <span id="valStart" class="step-val">21:00</span>
+          <button class="step-btn" onclick="adjSetting('start', 1)">+</button>
+        </div>
+      </div>
+      <div class="ctrl-row">
+        <span>Конец утра</span>
+        <div class="stepper">
+          <button class="step-btn" onclick="adjSetting('end', -1)">−</button>
+          <span id="valEnd" class="step-val">12:00</span>
+          <button class="step-btn" onclick="adjSetting('end', 1)">+</button>
+        </div>
+      </div>
+      <div class="ctrl-row">
+        <span>Время на засыпание</span>
+        <div class="stepper">
+          <button class="step-btn" onclick="adjSetting('fall', -5)">−</button>
+          <span id="valFall" class="step-val">10 м</span>
+          <button class="step-btn" onclick="adjSetting('fall', 5)">+</button>
+        </div>
+      </div>
+      <div class="ctrl-row">
+        <span>Мин. запись сна</span>
+        <div class="stepper">
+          <button class="step-btn" onclick="adjSetting('min', -15)">−</button>
+          <span id="valMin" class="step-val">60 м</span>
+          <button class="step-btn" onclick="adjSetting('min', 15)">+</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>Резервная копия данных</span></div>
+      <div class="btn-row" style="margin-bottom:0">
+        <button class="btn-sec" onclick="exportBackup()">Экспорт JSON</button>
+        <button class="btn-sec" onclick="importBackup()">Импорт JSON</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <div class="nav">
-  <button class="nav-btn active" onclick="switchTab('sleep', this)"><span class="ico">🌙</span><span>Сон</span></button>
-  <button class="nav-btn" onclick="switchTab('stats', this)"><span class="ico">📊</span><span>Статистика</span></button>
-  <button class="nav-btn" onclick="switchTab('sounds', this)"><span class="ico">🎧</span><span>Звуки</span></button>
+  <button class="nav-btn active" data-tab="sleep" onclick="switchTab('sleep')"><span class="ico">🌙</span><span>Сон</span></button>
+  <button class="nav-btn" data-tab="stats" onclick="switchTab('stats')"><span class="ico">📊</span><span>Статистика</span></button>
+  <button class="nav-btn" data-tab="sounds" onclick="switchTab('sounds')"><span class="ico">🎧</span><span>Звуки</span></button>
+  <button class="nav-btn" data-tab="settings" onclick="switchTab('settings')"><span class="ico">⚙️</span><span>Настройки</span></button>
 </div>
 
 <div id="toast" class="toast"></div>
 
+<!-- MODAL: MANUAL ENTRY -->
 <div id="modalBg" class="modal-bg" onclick="if(event.target===this) closeModal()">
   <div class="modal">
     <div class="card-title"><span>Добавить запись сна</span><span style="cursor:pointer" onclick="closeModal()">✕</span></div>
@@ -361,6 +405,19 @@
       </select>
     </div>
     <button class="btn-primary" onclick="saveManualEntry()">Сохранить запись</button>
+  </div>
+</div>
+
+<!-- MODAL: PERMISSION GUIDE -->
+<div id="helpModalBg" class="modal-bg" onclick="if(event.target===this) closeHelpModal()">
+  <div class="modal">
+    <div class="card-title"><span>Как включить «Алгоритм HyperSleep»</span><span style="cursor:pointer" onclick="closeHelpModal()">✕</span></div>
+    <div class="sub" style="margin-bottom:14px">Android 13+ блокирует доступ к статистике для приложений, установленных из APK-файла. Разблокировка занимает 15 секунд:</div>
+    <div class="guide-step"><div class="guide-num">1</div><div>Нажми <b>«Выдать доступ к статистике»</b> и попробуй нажать на серый переключатель — появится окно <i>«Доступ запрещён»</i>. Закрой его.</div></div>
+    <div class="guide-step"><div class="guide-num">2</div><div>Зажми иконку <b>HyperSleep</b> на рабочем столе и выбери <b>«О приложении»</b> <i>(или Настройки ➔ Приложения ➔ Все приложения ➔ HyperSleep)</i>.</div></div>
+    <div class="guide-step"><div class="guide-num">3</div><div>Нажми <b>три точки (⋮)</b> в правом верхнем углу <i>(на некоторых версиях HyperOS кнопка находится в самом низу экрана)</i> ➔ <b>«Разрешить доступ к настройкам с ограниченным доступом»</b> и подтверди отпечатком или PIN.</div></div>
+    <div class="guide-step"><div class="guide-num">4</div><div>Вернись в HyperSleep и включи <b>«Разрешить доступ к статистике использования»</b>.</div></div>
+    <button class="btn-primary" style="margin-top:6px;margin-bottom:0" onclick="closeHelpModal(); if(window.Android) Android.requestUsagePermission();">Открыть настройки доступа</button>
   </div>
 </div>
 <script>
@@ -494,6 +551,8 @@
 
   function openModal() { document.getElementById("modalBg").classList.add("open"); }
   function closeModal() { document.getElementById("modalBg").classList.remove("open"); }
+  function openHelpModal() { document.getElementById("helpModalBg").classList.add("open"); }
+  function closeHelpModal() { document.getElementById("helpModalBg").classList.remove("open"); }
 
   function saveManualEntry() {
     const sVal = document.getElementById("inStart").value || "23:30";
@@ -525,12 +584,15 @@
   function exportBackup() { if (window.Android) Android.triggerExportBackup(); }
   function importBackup() { if (window.Android) Android.triggerImportBackup(); }
 
-  function switchTab(name, btn) {
+  function switchTab(name) {
     document.querySelectorAll(".tab-content").forEach(el => el.classList.remove("active"));
-    document.getElementById("tab-" + name).classList.add("active");
-    document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
-    btn.classList.add("active");
+    const target = document.getElementById("tab-" + name);
+    if (target) target.classList.add("active");
+    document.querySelectorAll(".nav-btn").forEach(b => {
+      b.classList.toggle("active", b.dataset.tab === name);
+    });
   }
+
   function renderCycles() {
     const base = Date.now() + (state.fallAsleepMin || 15) * 60000;
     const list = [3, 4, 5, 6];
@@ -556,6 +618,7 @@
     const total = Math.max(1, item.end - item.start);
     let awakeCount = 0;
     let awakeMs = 0;
+    const awakeSpans = [];
 
     const bars = segs.map(s => {
       const dur = Math.max(0, s.end - s.start);
@@ -564,6 +627,8 @@
       if (isAwake) {
         awakeCount++;
         awakeMs += dur;
+        const mins = Math.max(1, Math.round(dur / 60000));
+        awakeSpans.push(formatTime(s.start) + "–" + formatTime(s.end) + " (" + mins + " м)");
       }
       return '<div class="' + (isAwake ? 'seg-awake' : 'seg-sleep') + '" style="width:' + pct + '%"></div>';
     }).join("");
@@ -572,9 +637,14 @@
       ? '<span class="awake-tag">Пробуждений: ' + awakeCount + ' (' + Math.round(awakeMs / 60000) + ' м)</span>'
       : '<span>Непрерывный сон</span>';
 
+    const detailsHtml = awakeSpans.length > 0
+      ? '<div class="awake-details">⏰ Просыпался: ' + awakeSpans.join(", ") + '</div>'
+      : '';
+
     return '<div class="hypno-wrap">' +
       '<div class="hypno-bar">' + bars + '</div>' +
       '<div class="hypno-legend"><span>' + formatTime(item.start) + '</span>' + rightLbl + '<span>' + formatTime(item.end) + '</span></div>' +
+      detailsHtml +
     '</div>';
   }
 
@@ -582,6 +652,8 @@
     const mode = state.trackingMode || "usage";
     const isReady = (mode === "usage" && state.usageGranted) ||
                     (mode === "google" && state.googleGranted);
+
+    document.getElementById("setupAlert").classList.toggle("hidden", isReady);
 
     const badge = document.getElementById("modeBadge");
     badge.classList.toggle("on", isReady);
