@@ -6,61 +6,30 @@
 <title>HyperSleep</title>
 <style>
   :root {
-    --bg: #000000;
-    --card: #101014;
-    --card-2: #17171d;
-    --border: #23232c;
-    --text: #f4f4f6;
-    --muted: #8e8e9a;
-    --accent: #7c6bff;
-    --accent-glow: rgba(124, 107, 255, 0.28);
-    --green: #22c55e;
-    --amber: #f59e0b;
-    --red: #ef4444;
+    --bg: #000000; --card: #101014; --card-2: #17171d; --border: #23232c;
+    --text: #f4f4f6; --muted: #8e8e9a; --accent: #7c6bff;
+    --accent-glow: rgba(124, 107, 255, 0.28); --green: #22c55e; --amber: #f59e0b;
   }
   * {
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0;
+    box-sizing: border-box; margin: 0; padding: 0;
     -webkit-tap-highlight-color: transparent;
-    -webkit-user-select: none;
-    user-select: none;
+    -webkit-user-select: none; user-select: none;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
-  input, select {
-    -webkit-user-select: auto;
-    user-select: auto;
-  }
-  body {
-    background: var(--bg);
-    color: var(--text);
-    min-height: 100vh;
-    padding-bottom: 86px;
-  }
+  input, select { -webkit-user-select: auto; user-select: auto; }
+  body { background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: 86px; }
+
   .header {
-    padding: 18px 20px 12px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    position: sticky;
-    top: 0;
-    background: rgba(0, 0, 0, 0.92);
-    backdrop-filter: blur(10px);
-    z-index: 10;
-    border-bottom: 1px solid #141418;
+    padding: 18px 20px 12px; display: flex; align-items: center; justify-content: space-between;
+    position: sticky; top: 0; background: rgba(0, 0, 0, 0.92); backdrop-filter: blur(10px);
+    z-index: 10; border-bottom: 1px solid #141418;
   }
   .logo { font-size: 22px; font-weight: 700; letter-spacing: -0.4px; }
   .logo span { color: var(--accent); }
   .badge {
-    font-size: 12px;
-    padding: 5px 10px;
-    border-radius: 999px;
-    background: var(--card-2);
-    border: 1px solid var(--border);
-    color: var(--muted);
-    display: flex;
-    align-items: center;
-    gap: 6px;
+    font-size: 12px; padding: 5px 10px; border-radius: 999px;
+    background: var(--card-2); border: 1px solid var(--border); color: var(--muted);
+    display: flex; align-items: center; gap: 6px;
   }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
   .badge.on { color: #d8d3ff; border-color: rgba(124, 107, 255, 0.45); }
@@ -69,104 +38,18 @@
   .container { padding: 14px 16px; max-width: 520px; margin: 0 auto; }
   .tab-content { display: none; }
   .tab-content.active { display: block; }
-
-  .card {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 18px;
-    padding: 16px;
-    margin-bottom: 14px;
-  }
-  .card-title {
-    font-size: 15px;
-    font-weight: 600;
-    margin-bottom: 10px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 16px; margin-bottom: 14px; }
+  .card-title { font-size: 15px; font-weight: 600; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; }
   .sub { font-size: 12px; color: var(--muted); line-height: 1.4; }
 
-  .banner-warn {
-    background: rgba(245, 158, 11, 0.1);
-    border: 1px solid rgba(245, 158, 11, 0.4);
-    border-radius: 16px;
-    padding: 13px 15px;
-    margin-bottom: 14px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-  }
-  .banner-active {
-    background: rgba(124, 107, 255, 0.1);
-    border: 1px solid rgba(124, 107, 255, 0.45);
-    border-radius: 16px;
-    padding: 13px 15px;
-    margin-bottom: 14px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-  }
-  .btn-mini {
-    padding: 8px 12px;
-    border-radius: 10px;
-    border: none;
-    background: var(--accent);
-    color: #fff;
-    font-size: 12px;
-    font-weight: 600;
-    white-space: nowrap;
-    cursor: pointer;
-  }
-  .btn-mini.warn { background: var(--amber); color: #000; }
-
-  .switch {
-    position: relative;
-    width: 48px;
-    height: 28px;
-    background: #25252e;
-    border-radius: 999px;
-    transition: 0.2s;
-    cursor: pointer;
-    flex-shrink: 0;
-  }
-  .switch::after {
-    content: "";
-    position: absolute;
-    top: 3px;
-    left: 3px;
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    background: #fff;
-    transition: 0.2s;
-  }
-  .switch.active { background: var(--accent); }
-  .switch.active::after { transform: translateX(20px); }
-
-  .sleep-hero {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 16px 10px 10px;
-  }
+  .sleep-hero { display: flex; flex-direction: column; align-items: center; padding: 14px 10px 8px; }
   .sleep-btn {
-    width: 172px;
-    height: 172px;
-    border-radius: 50%;
+    width: 168px; height: 168px; border-radius: 50%;
     border: 2px solid rgba(124, 107, 255, 0.5);
     background: radial-gradient(circle at 30% 30%, #1d1936, #0d0d12);
-    box-shadow: 0 0 32px var(--accent-glow);
-    color: var(--text);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    cursor: pointer;
-    transition: transform 0.15s;
+    box-shadow: 0 0 32px var(--accent-glow); color: var(--text);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 6px; cursor: pointer; transition: transform 0.15s;
   }
   .sleep-btn:active { transform: scale(0.96); }
   .sleep-btn.sleeping {
@@ -178,314 +61,164 @@
   .sleep-btn .lbl { font-size: 16px; font-weight: 700; }
   .sleep-btn .timer { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
-  .cycles-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-    margin-top: 10px;
+  .method-card {
+    background: var(--card-2); border: 1px solid var(--border); border-radius: 14px;
+    padding: 13px; margin-top: 10px; cursor: pointer; transition: border-color 0.15s;
   }
-  .cycle-item {
-    background: var(--card-2);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 12px;
-    cursor: pointer;
-    transition: transform 0.12s;
+  .method-card.active { border-color: var(--accent); background: rgba(124, 107, 255, 0.09); }
+  .method-top { display: flex; align-items: center; gap: 11px; }
+  .method-ico {
+    width: 38px; height: 38px; border-radius: 11px; background: #101016;
+    border: 1px solid var(--border); display: flex; align-items: center; justify-content: center;
+    font-size: 19px; flex-shrink: 0;
   }
+  .method-info { flex: 1; min-width: 0; }
+  .method-name { font-size: 14px; font-weight: 600; }
+  .method-status { font-size: 12px; margin-top: 2px; font-weight: 500; }
+  .method-status.ok { color: var(--green); }
+  .method-status.warn { color: var(--amber); }
+  .method-radio {
+    width: 20px; height: 20px; border-radius: 50%; border: 2px solid #444452;
+    flex-shrink: 0; position: relative;
+  }
+  .method-card.active .method-radio { border-color: var(--accent); }
+  .method-card.active .method-radio::after {
+    content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--accent);
+  }
+  .method-desc { font-size: 11px; color: var(--muted); margin-top: 8px; padding-top: 8px; border-top: 1px solid #22222c; }
+  .method-actions { display: flex; gap: 8px; margin-top: 12px; }
+  .btn-mini {
+    flex: 1; padding: 10px 12px; border-radius: 11px; border: none;
+    background: var(--accent); color: #fff; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .btn-mini.sec { background: var(--card-2); border: 1px solid var(--border); color: var(--muted); flex: 0 0 auto; }
+  .btn-mini.sec.off-on { color: #fca5a5; border-color: rgba(239, 68, 68, 0.35); }
+
+  .ctrl-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid #1b1b22; margin-top: 8px; font-size: 13px; }
+  .stepper { display: flex; align-items: center; gap: 8px; }
+  .step-btn { width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--border); background: var(--card-2); color: var(--text); font-size: 16px; cursor: pointer; }
+  .step-val { min-width: 52px; text-align: center; font-weight: 600; }
+
+  .cycles-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .cycle-item { background: var(--card-2); border: 1px solid var(--border); border-radius: 14px; padding: 12px; cursor: pointer; }
   .cycle-item:active { transform: scale(0.97); }
-  .cycle-item.best {
-    border-color: rgba(124, 107, 255, 0.6);
-    background: rgba(124, 107, 255, 0.08);
-  }
+  .cycle-item.best { border-color: rgba(124, 107, 255, 0.6); background: rgba(124, 107, 255, 0.08); }
   .cycle-top { display: flex; align-items: center; justify-content: space-between; }
   .cycle-time { font-size: 20px; font-weight: 700; }
   .cycle-meta { font-size: 12px; color: var(--muted); margin-top: 3px; }
-  .cycle-tag {
-    display: inline-block;
-    margin-top: 6px;
-    font-size: 10px;
-    padding: 2px 7px;
-    border-radius: 6px;
-    background: rgba(124, 107, 255, 0.2);
-    color: #c7c0ff;
-  }
+  .cycle-tag { display: inline-block; margin-top: 6px; font-size: 10px; padding: 2px 7px; border-radius: 6px; background: rgba(124, 107, 255, 0.2); color: #c7c0ff; }
 
-  .ctrl-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 8px 0;
-    border-top: 1px solid #1b1b22;
-    margin-top: 8px;
-    font-size: 13px;
-  }
-  .stepper { display: flex; align-items: center; gap: 8px; }
-  .step-btn {
-    width: 28px;
-    height: 28px;
-    border-radius: 8px;
-    border: 1px solid var(--border);
-    background: var(--card-2);
-    color: var(--text);
-    font-size: 16px;
-    cursor: pointer;
-  }
-  .step-val { min-width: 52px; text-align: center; font-weight: 600; }
-
-  .stats-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
-    margin-bottom: 14px;
-  }
-  .stat-box {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 12px 10px;
-    text-align: center;
-  }
+  .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+  .stat-box { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 12px 10px; text-align: center; }
   .stat-val { font-size: 17px; font-weight: 700; }
   .stat-lbl { font-size: 11px; color: var(--muted); margin-top: 4px; }
 
-  .chart {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    height: 110px;
-    gap: 8px;
-    padding-top: 16px;
-  }
-  .bar-col {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    height: 100%;
-    justify-content: flex-end;
-  }
-  .bar {
-    width: 100%;
-    max-width: 28px;
-    border-radius: 6px 6px 2px 2px;
-    background: var(--accent);
-    min-height: 6px;
-    transition: height 0.25s;
-  }
+  .chart { display: flex; align-items: flex-end; justify-content: space-between; height: 110px; gap: 8px; padding-top: 16px; }
+  .bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; }
+  .bar { width: 100%; max-width: 28px; border-radius: 6px 6px 2px 2px; background: var(--accent); min-height: 6px; }
   .bar.good { background: var(--green); }
   .bar-lbl { font-size: 10px; color: var(--muted); margin-top: 6px; }
 
   .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
-  .btn-primary {
-    width: 100%;
-    padding: 13px;
-    border-radius: 14px;
-    border: none;
-    background: var(--accent);
-    color: #fff;
-    font-size: 14px;
-    font-weight: 600;
-    cursor: pointer;
-    margin-bottom: 10px;
-  }
-  .btn-sec {
-    width: 100%;
-    padding: 11px;
-    border-radius: 12px;
-    border: 1px solid var(--border);
-    background: var(--card);
-    color: var(--text);
-    font-size: 13px;
-    font-weight: 500;
-    cursor: pointer;
-  }
+  .btn-primary { width: 100%; padding: 13px; border-radius: 14px; border: none; background: var(--accent); color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; margin-bottom: 10px; }
+  .btn-sec { width: 100%; padding: 11px; border-radius: 12px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-size: 13px; font-weight: 500; cursor: pointer; }
 
-  .hist-item {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 16px;
-    padding: 13px 14px;
-    margin-bottom: 10px;
-  }
-  .hist-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
+  .hist-item { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 13px 14px; margin-bottom: 10px; }
+  .hist-head { display: flex; align-items: center; justify-content: space-between; }
   .hist-main { font-size: 16px; font-weight: 700; }
   .hist-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
-  .q-badge {
-    font-size: 11px;
-    padding: 3px 8px;
-    border-radius: 8px;
-    background: var(--card-2);
-    margin-right: 6px;
-  }
-  .del-btn {
-    background: transparent;
-    border: none;
-    color: var(--muted);
-    font-size: 16px;
-    padding: 4px 6px;
-    cursor: pointer;
-  }
+  .q-badge { font-size: 11px; padding: 3px 8px; border-radius: 8px; background: var(--card-2); margin-right: 6px; }
+  .del-btn { background: transparent; border: none; color: var(--muted); font-size: 16px; padding: 4px 6px; cursor: pointer; }
   .hypno-wrap { margin-top: 10px; }
-  .hypno-bar {
-    display: flex;
-    height: 10px;
-    border-radius: 999px;
-    overflow: hidden;
-    background: #1b1b24;
-    gap: 2px;
-  }
+  .hypno-bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: #1b1b24; gap: 2px; }
   .seg-sleep { background: var(--accent); height: 100%; border-radius: 4px; }
   .seg-awake { background: var(--amber); height: 100%; border-radius: 4px; }
-  .hypno-legend {
-    display: flex;
-    justify-content: space-between;
-    font-size: 11px;
-    color: var(--muted);
-    margin-top: 5px;
-  }
+  .hypno-legend { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 5px; }
   .awake-tag { color: var(--amber); font-weight: 500; }
 
   .sound-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .sound-card {
-    background: var(--card-2);
-    border: 1px solid var(--border);
-    border-radius: 16px;
-    padding: 16px 12px;
-    text-align: center;
-    cursor: pointer;
-  }
+  .sound-card { background: var(--card-2); border: 1px solid var(--border); border-radius: 16px; padding: 16px 12px; text-align: center; cursor: pointer; }
   .sound-card.active { border-color: var(--accent); background: rgba(124, 107, 255, 0.14); }
   .sound-icon { font-size: 28px; margin-bottom: 6px; }
   .sound-name { font-size: 14px; font-weight: 600; }
   .pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-  .pill {
-    padding: 7px 12px;
-    border-radius: 10px;
-    border: 1px solid var(--border);
-    background: var(--card-2);
-    color: var(--text);
-    font-size: 12px;
-    cursor: pointer;
-  }
+  .pill { padding: 7px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--card-2); color: var(--text); font-size: 12px; cursor: pointer; }
   .pill.active { background: var(--accent); border-color: var(--accent); }
   input[type="range"] { width: 100%; accent-color: var(--accent); margin-top: 8px; }
 
-  .nav {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    height: 68px;
-    background: #0a0a0d;
-    border-top: 1px solid #191920;
-    display: flex;
-    justify-content: space-around;
-    align-items: center;
-    z-index: 20;
-  }
-  .nav-btn {
-    background: none;
-    border: none;
-    color: var(--muted);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    font-size: 11px;
-    cursor: pointer;
-    padding: 6px 18px;
-  }
+  .nav { position: fixed; bottom: 0; left: 0; right: 0; height: 68px; background: #0a0a0d; border-top: 1px solid #191920; display: flex; justify-content: space-around; align-items: center; z-index: 20; }
+  .nav-btn { background: none; border: none; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; cursor: pointer; padding: 6px 18px; }
   .nav-btn.active { color: var(--accent); font-weight: 600; }
   .nav-btn span.ico { font-size: 20px; }
 
-  .toast {
-    position: fixed;
-    bottom: 80px;
-    left: 50%;
-    transform: translateX(-50%);
-    background: #1f1f29;
-    border: 1px solid var(--border);
-    color: #fff;
-    padding: 9px 16px;
-    border-radius: 999px;
-    font-size: 12px;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.2s;
-    z-index: 40;
-    white-space: nowrap;
-  }
+  .toast { position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%); background: #1f1f29; border: 1px solid var(--border); color: #fff; padding: 9px 16px; border-radius: 999px; font-size: 12px; opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 40; white-space: nowrap; }
   .toast.show { opacity: 1; }
 
-  .modal-bg {
-    position: fixed;
-    inset: 0;
-    background: rgba(0,0,0,0.8);
-    display: none;
-    align-items: flex-end;
-    z-index: 30;
-  }
+  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none; align-items: flex-end; z-index: 30; }
   .modal-bg.open { display: flex; }
-  .modal {
-    width: 100%;
-    background: #121217;
-    border-top: 1px solid var(--border);
-    border-radius: 22px 22px 0 0;
-    padding: 20px;
-  }
+  .modal { width: 100%; background: #121217; border-top: 1px solid var(--border); border-radius: 22px 22px 0 0; padding: 20px; }
   .field { margin-bottom: 12px; }
   .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
-  .field input, .field select {
-    width: 100%;
-    padding: 11px;
-    border-radius: 12px;
-    border: 1px solid var(--border);
-    background: var(--card-2);
-    color: var(--text);
-    font-size: 14px;
-  }
+  .field input, .field select { width: 100%; padding: 11px; border-radius: 12px; border: 1px solid var(--border); background: var(--card-2); color: var(--text); font-size: 14px; }
 </style>
 </head>
 <body>
 
 <div class="header">
   <div class="logo">Hyper<span>Sleep</span></div>
-  <div id="autoBadge" class="badge"><span class="dot"></span><span id="autoBadgeText">Авто: Выкл</span></div>
+  <div id="modeBadge" class="badge"><span class="dot"></span><span id="modeBadgeText">Загрузка...</span></div>
 </div>
 
 <div class="container">
   <!-- TAB 1: SLEEP -->
   <div id="tab-sleep" class="tab-content active">
-    <div id="batteryBanner" class="banner-warn" style="display:none">
-      <div class="sub" style="color:#fcd34d">Система может закрывать трекер ночью. Сними ограничение батареи.</div>
-      <button class="btn-mini warn" onclick="requestBattery()">Разрешить</button>
-    </div>
-
-    <div id="activeNightBanner" class="banner-active" style="display:none">
-      <div id="activeNightText" class="sub" style="color:#ddd6fe">Идёт ночной мониторинг...</div>
-      <button class="btn-mini" onclick="finishAutoNight()">Сохранить ночь</button>
-    </div>
-
     <div class="card">
       <div class="sleep-hero">
         <button id="sleepBtn" class="sleep-btn" onclick="toggleManual()">
           <span id="sleepIcon" class="icon">🌙</span>
           <span id="sleepLbl" class="lbl">Лечь спать</span>
-          <span id="sleepTimer" class="timer">Нажми для старта</span>
+          <span id="sleepTimer" class="timer">Ручной таймер</span>
         </button>
       </div>
     </div>
 
     <div class="card">
-      <div class="card-title">
-        <span>Авто-сон по экрану</span>
-        <div id="autoSwitch" class="switch" onclick="toggleAuto()"></div>
+      <div class="card-title"><span>Метод отслеживания сна</span></div>
+      <div class="sub">При выборе метода убедись, что разрешение выдано. Фоновая служба больше не требуется.</div>
+
+      <div id="cardUsage" class="method-card" onclick="selectMode('usage')">
+        <div class="method-top">
+          <div class="method-ico">📱</div>
+          <div class="method-info">
+            <div class="method-name">Алгоритм HyperSleep</div>
+            <div id="statusUsage" class="method-status warn">Нет доступа</div>
+          </div>
+          <div class="method-radio"></div>
+        </div>
+        <div class="method-desc">Необходимые данные: Данные об использовании. Считывает системный журнал экрана и пробуждения 5–60 мин.</div>
       </div>
-      <div id="autoSub" class="sub">Перерывы с телефоном от 5 до 60 мин учитываются как пробуждения внутри одной ночи.</div>
+
+      <div id="cardGoogle" class="method-card" onclick="selectMode('google')">
+        <div class="method-top">
+          <div class="method-ico">🏃</div>
+          <div class="method-info">
+            <div class="method-name">Google Sleep API</div>
+            <div id="statusGoogle" class="method-status warn">Нет доступа</div>
+          </div>
+          <div class="method-radio"></div>
+        </div>
+        <div id="descGoogle" class="method-desc">Необходимые данные: Распознавание деятельности. Учитывает свет, движение и экран через сервисы Google.</div>
+      </div>
+
+      <div class="method-actions">
+        <button id="btnSync" class="btn-mini" onclick="syncNow()">Проверить сон сейчас</button>
+        <button id="btnOff" class="btn-mini sec" onclick="selectMode('off')">Выкл</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>Параметры ночного окна</span></div>
+      <div class="sub">После «Конца утра» дневной сон автоматически не засчитывается — только через ручную кнопку выше.</div>
       <div class="ctrl-row">
         <span>Начало ночи</span>
         <div class="stepper">
@@ -632,16 +365,18 @@
 </div>
 <script>
   let state = {
-    autoEnabled: false,
+    trackingMode: "usage",
+    usageGranted: false,
+    googleGranted: false,
+    googleSubscribed: false,
+    googleLastPing: 0,
+    googleLastConf: -1,
     manualStart: 0,
-    sessionStart: 0,
-    wakeStart: 0,
     nightStartHour: 21,
     nightEndHour: 12,
     minSleepMin: 60,
     fallAsleepMin: 10,
     sleepGoalHours: 8.0,
-    batteryUnrestricted: true,
     noiseMode: "off",
     noiseVolume: 50,
     noiseStopAtMs: 0,
@@ -691,24 +426,17 @@
     render();
   }
 
-  function toggleAuto() {
+  function selectMode(mode) {
     if (window.Android) {
-      state = JSON.parse(Android.toggleAutoService());
+      state = JSON.parse(Android.selectTrackingMode(mode));
     } else {
-      state.autoEnabled = !state.autoEnabled;
+      state.trackingMode = mode;
     }
     render();
   }
 
-  function finishAutoNight() {
-    if (window.Android) {
-      state = JSON.parse(Android.finishAutoNightNow());
-      render();
-    }
-  }
-
-  function requestBattery() {
-    if (window.Android) Android.requestBatteryUnrestricted();
+  function syncNow() {
+    if (window.Android) Android.syncNow();
   }
 
   function adjSetting(type, delta) {
@@ -733,11 +461,8 @@
   }
 
   function setAlarm(h, m) {
-    if (window.Android) {
-      Android.setSystemAlarm(h, m);
-    } else {
-      showToast("Будильник на " + pad(h) + ":" + pad(m));
-    }
+    if (window.Android) Android.setSystemAlarm(h, m);
+    else showToast("Будильник на " + pad(h) + ":" + pad(m));
   }
 
   function selectNoise(mode) {
@@ -797,13 +522,8 @@
     }
   }
 
-  function exportBackup() {
-    if (window.Android) Android.triggerExportBackup();
-  }
-
-  function importBackup() {
-    if (window.Android) Android.triggerImportBackup();
-  }
+  function exportBackup() { if (window.Android) Android.triggerExportBackup(); }
+  function importBackup() { if (window.Android) Android.triggerImportBackup(); }
 
   function switchTab(name, btn) {
     document.querySelectorAll(".tab-content").forEach(el => el.classList.remove("active"));
@@ -811,7 +531,6 @@
     document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
     btn.classList.add("active");
   }
-
   function renderCycles() {
     const base = Date.now() + (state.fallAsleepMin || 15) * 60000;
     const list = [3, 4, 5, 6];
@@ -860,25 +579,49 @@
   }
 
   function render() {
-    document.getElementById("batteryBanner").style.display = state.batteryUnrestricted ? "none" : "flex";
+    const mode = state.trackingMode || "usage";
+    const isReady = (mode === "usage" && state.usageGranted) ||
+                    (mode === "google" && state.googleGranted);
 
-    const nightBanner = document.getElementById("activeNightBanner");
-    if (state.autoEnabled && state.sessionStart > 0) {
-      nightBanner.style.display = "flex";
-      const txt = document.getElementById("activeNightText");
-      if (state.wakeStart > 0) {
-        txt.textContent = "Сон с " + formatTime(state.sessionStart) + " • Экран открыт в " + formatTime(state.wakeStart);
-      } else {
-        txt.textContent = "Активная ночь с " + formatTime(state.sessionStart);
-      }
+    const badge = document.getElementById("modeBadge");
+    badge.classList.toggle("on", isReady);
+    const badgeTxt = document.getElementById("modeBadgeText");
+    if (mode === "off") {
+      badgeTxt.textContent = "Авто: Выкл";
+    } else if (!isReady) {
+      badgeTxt.textContent = "Нет доступа";
+    } else if (mode === "google") {
+      badgeTxt.textContent = "Google Sleep";
     } else {
-      nightBanner.style.display = "none";
+      badgeTxt.textContent = "HyperSleep AI";
     }
 
-    const badge = document.getElementById("autoBadge");
-    badge.classList.toggle("on", !!state.autoEnabled);
-    document.getElementById("autoBadgeText").textContent = state.autoEnabled ? "Авто: Вкл" : "Авто: Выкл";
-    document.getElementById("autoSwitch").classList.toggle("active", !!state.autoEnabled);
+    document.getElementById("cardUsage").classList.toggle("active", mode === "usage");
+    document.getElementById("cardGoogle").classList.toggle("active", mode === "google");
+    document.getElementById("btnOff").classList.toggle("off-on", mode === "off");
+
+    const stUsage = document.getElementById("statusUsage");
+    stUsage.className = "method-status " + (state.usageGranted ? "ok" : "warn");
+    stUsage.textContent = state.usageGranted ? "Уполномоченный" : "Нет доступа • нажми для выдачи";
+
+    const stGoogle = document.getElementById("statusGoogle");
+    stGoogle.className = "method-status " + (state.googleGranted ? "ok" : "warn");
+    if (!state.googleGranted) {
+      stGoogle.textContent = "Нет доступа • нажми для выдачи";
+    } else if (state.googleLastPing > 0) {
+      stGoogle.textContent = "Уполномоченный • сигнал в " + formatTime(state.googleLastPing);
+    } else {
+      stGoogle.textContent = state.googleSubscribed ? "Уполномоченный • активен" : "Уполномоченный";
+    }
+
+    const syncBtn = document.getElementById("btnSync");
+    if (mode === "usage" && !state.usageGranted) {
+      syncBtn.textContent = "Выдать доступ к статистике";
+    } else if (mode === "google" && !state.googleGranted) {
+      syncBtn.textContent = "Разрешить физ. активность";
+    } else {
+      syncBtn.textContent = "Проверить сон сейчас";
+    }
 
     document.getElementById("valStart").textContent = pad(state.nightStartHour) + ":00";
     document.getElementById("valEnd").textContent = pad(state.nightEndHour) + ":00";
@@ -897,7 +640,7 @@
       btn.classList.remove("sleeping");
       document.getElementById("sleepIcon").textContent = "🌙";
       document.getElementById("sleepLbl").textContent = "Лечь спать";
-      document.getElementById("sleepTimer").textContent = "Старт с " + formatTime(Date.now());
+      document.getElementById("sleepTimer").textContent = "Ручной таймер";
     }
 
     const hist = state.history || [];
