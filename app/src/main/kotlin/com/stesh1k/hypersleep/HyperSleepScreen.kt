@@ -25,6 +25,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,6 +55,7 @@ data class HyperSleepUiState(
     val noiseMode: String = "off",
     val noiseVolume: Int = 50,
     val noiseStopAtMs: Long = 0L,
+    val customTracks: List<CustomTrack> = emptyList(),
     val sessions: List<SleepSession> = emptyList()
 )
 
@@ -70,6 +72,8 @@ data class HyperSleepActions(
     val onToggleNoise: (String, Int) -> Unit,
     val onChangeNoiseTimer: (Int) -> Unit,
     val onChangeNoiseVolume: (Int) -> Unit,
+    val onAddCustomTrack: () -> Unit,
+    val onDeleteCustomTrack: (String) -> Unit,
     val onExportBackup: () -> Unit,
     val onImportBackup: () -> Unit
 )
@@ -222,7 +226,9 @@ fun HyperSleepApp(
                     nowMs = nowMs,
                     onToggleNoise = actions.onToggleNoise,
                     onChangeTimer = actions.onChangeNoiseTimer,
-                    onChangeVolume = actions.onChangeNoiseVolume
+                    onChangeVolume = actions.onChangeNoiseVolume,
+                    onAddCustomTrack = actions.onAddCustomTrack,
+                    onDeleteCustomTrack = actions.onDeleteCustomTrack
                 )
                 3 -> SettingsTab(
                     state = state,
@@ -257,7 +263,6 @@ fun HyperSleepApp(
         )
     }
 }
-
 @Composable
 private fun SleepTab(
     state: HyperSleepUiState,
@@ -452,7 +457,7 @@ private fun SleepTab(
                                             if (isBest) {
                                                 Spacer(Modifier.height(6.dp))
                                                 Surface(
-                                                                                                        shape = RoundedCornerShape(6.dp),
+                                                    shape = RoundedCornerShape(6.dp),
                                                     color = AccentPurple.copy(alpha = 0.25f)
                                                 ) {
                                                     Text(
@@ -474,6 +479,7 @@ private fun SleepTab(
         }
     }
 }
+
 @Composable
 private fun StatsTab(
     state: HyperSleepUiState,
@@ -766,7 +772,9 @@ private fun SoundsTab(
     nowMs: Long,
     onToggleNoise: (String, Int) -> Unit,
     onChangeTimer: (Int) -> Unit,
-    onChangeVolume: (Int) -> Unit
+    onChangeVolume: (Int) -> Unit,
+    onAddCustomTrack: () -> Unit,
+    onDeleteCustomTrack: (String) -> Unit
 ) {
     var selectedTimerMin by remember { mutableIntStateOf(30) }
 
@@ -864,6 +872,83 @@ private fun SoundsTab(
                 border = BorderStroke(1.dp, BorderDark)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Моя музыка", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                        Button(
+                            onClick = onAddCustomTrack,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentPurple),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text("+ Добавить", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    if (state.customTracks.isEmpty()) {
+                        Text(
+                            text = "Добавь свои MP3 или мелодии для сна с телефона — они играют по кругу и выключаются по таймеру.",
+                            fontSize = 12.sp,
+                            color = TextMuted
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            state.customTracks.forEach { track ->
+                                val trackMode = "custom:${track.uri}"
+                                val playing = state.noiseMode == trackMode
+                                Surface(
+                                    onClick = { onToggleNoise(trackMode, selectedTimerMin) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (playing) AccentPurple.copy(alpha = 0.16f) else CardDark2,
+                                    border = BorderStroke(1.dp, if (playing) AccentPurple else BorderDark)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (playing) Icons.Rounded.StopCircle else Icons.Rounded.PlayCircle,
+                                            contentDescription = null,
+                                            tint = if (playing) AccentPurple else TextPrimary,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                        Text(
+                                            text = track.name,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = TextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        IconButton(
+                                            onClick = { onDeleteCustomTrack(track.uri) },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Close, contentDescription = "Удалить", tint = TextMuted, modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = CardDark,
+                border = BorderStroke(1.dp, BorderDark)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
                     Text("Таймер автоотключения", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                     Spacer(Modifier.height(10.dp))
                     val presets = listOf(0 to "Без таймера", 15 to "15 мин", 30 to "30 мин", 60 to "60 мин", 90 to "90 мин")
@@ -897,7 +982,6 @@ private fun SoundsTab(
         }
     }
 }
-
 @Composable
 private fun SettingsTab(
     state: HyperSleepUiState,
@@ -1185,7 +1269,6 @@ private fun SettingStepperRow(
         }
     }
 }
-
 @Composable
 private fun ManualSleepDialog(
     onDismiss: () -> Unit,
