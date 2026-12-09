@@ -15,12 +15,27 @@ android {
         versionName = "1.0"
     }
 
-    buildTypes {
-        release {
-            isMinifyEnabled = false
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
+    signingConfigs {
+    create("permanent") {
+        val ks = file("hypersleep.jks")
+        if (ks.exists()) {
+            storeFile = ks
+            storePassword = "hypersleep123"
+            keyAlias = "hypersleep"
+            keyPassword = "hypersleep123"
+        }
+    }
+}
+
+buildTypes {
+    getByName("debug") {
+        signingConfig = signingConfigs.getByName("permanent")
+    }
+    release {
+        isMinifyEnabled = false
+        proguardFiles(
+            getDefaultProguardFile("proguard-android-optimize.txt"),
+            "proguard-rules.pro"
             )
         }
     }
