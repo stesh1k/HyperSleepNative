@@ -1,8 +1,11 @@
 package com.stesh1k.hypersleep
 
+import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.MediaPlayer
+import android.net.Uri
 import kotlin.concurrent.thread
 import kotlin.random.Random
 
@@ -20,19 +23,28 @@ object NoisePlayer {
         private set
 
     var onStateChanged: (() -> Unit)? = null
-    private var noiseThread: Thread? = null
+    var onError: ((String) -> Unit)? = null
 
-    fun toggleOrStart(targetMode: String, timerMinutes: Int) {
+    private var noiseThread: Thread? = null
+    private var mediaPlayer: MediaPlayer? = null
+
+    fun toggleOrStart(context: Context, targetMode: String, timerMinutes: Int) {
         if (targetMode == "off" || mode == targetMode) {
             stop()
             return
         }
+        stopInternal(notify = false)
         stopAtMs = if (timerMinutes > 0) {
             System.currentTimeMillis() + timerMinutes * 60_000L
         } else {
             0L
         }
-        startStream(targetMode)
+        if (targetMode.startsWith("custom:")) {
+            val uriStr = targetMode.removePrefix("custom:")
+            startCustomAudio(context.applicationContext, targetMode, uriStr)
+        } else {
+            startNoiseStream(targetMode)
+        }
         onStateChanged?.invoke()
     }
 
@@ -47,22 +59,77 @@ object NoisePlayer {
 
     fun updateVolume(percent: Int) {
         volumePercent = percent.coerceIn(5, 100)
+        val vol = volumePercent / 100f
+        try {
+            mediaPlayer?.setVolume(vol, vol)
+        } catch (_: Exception) {
+        }
         onStateChanged?.invoke()
     }
 
     fun stop() {
+        stopInternal(notify = true)
+    }
+
+    private fun stopInternal(notify: Boolean) {
         mode = "off"
         stopAtMs = 0L
         noiseThread = null
-        onStateChanged?.invoke()
+        val mp = mediaPlayer
+        mediaPlayer = null
+        try {
+            mp?.stop()
+        } catch (_: Exception) {
+        }
+        try {
+            mp?.release()
+        } catch (_: Exception) {
+        }
+        if (notify) {
+            onStateChanged?.invoke()
+        }
     }
 
-    private fun startStream(activeMode: String) {
-        if (mode == activeMode && noiseThread?.isAlive == true) return
-        mode = "off"
-        noiseThread = null
-        mode = activeMode
+    private fun startCustomAudio(context: Context, activeMode: String, uriStr: String) {
+        try {
+            val mp = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                setDataSource(context, Uri.parse(uriStr))
+                isLooping = true
+                val vol = (volumePercent / 100f).coerceIn(0f, 1f)
+                setVolume(vol, vol)
+                prepare()
+                start()
+            }
+            mediaPlayer = mp
+            mode = activeMode
+            noiseThread = thread(isDaemon = true) {
+                while (mode == activeMode) {
+                    val stopAt = stopAtMs
+                    if (stopAt > 0L && System.currentTimeMillis() >= stopAt) {
+                        stopInternal(notify = true)
+                        break
+                    }
+                    try {
+                        Thread.sleep(1000L)
+                    } catch (_: InterruptedException) {
+                        break
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            stopInternal(notify = true)
+            onError?.invoke("Не удалось открыть аудиофайл")
+        }
+    }
 
+    private fun startNoiseStream(activeMode: String) {
+        mode = activeMode
         val sampleRate = 22050
         val minBuf = AudioTrack.getMinBufferSize(
             sampleRate,
