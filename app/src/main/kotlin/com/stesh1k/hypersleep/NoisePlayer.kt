@@ -1,15 +1,32 @@
 package com.stesh1k.hypersleep
 
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.graphics.drawable.Icon
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioTrack
 import android.media.MediaPlayer
 import android.net.Uri
+import android.os.Build
+import androidx.core.content.ContextCompat
 import kotlin.concurrent.thread
 import kotlin.random.Random
 
 object NoisePlayer {
+    private const val CHANNEL_ID = "hypersleep_playback"
+    private const val NOTIF_ID = 7071
+    private const val ACTION_STOP = "com.stesh1k.hypersleep.ACTION_STOP_NOISE"
+
     @Volatile
     var mode: String = "off"
         private set
@@ -25,10 +42,31 @@ object NoisePlayer {
     var onStateChanged: (() -> Unit)? = null
     var onError: ((String) -> Unit)? = null
 
+    private var appContext: Context? = null
+    private var receiversRegistered = false
     private var noiseThread: Thread? = null
     private var mediaPlayer: MediaPlayer? = null
 
+    private val noisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY && mode != "off") {
+                stop()
+                onError?.invoke("Наушники отключены — звук остановлен")
+            }
+        }
+    }
+
+    private val stopActionReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == ACTION_STOP) {
+                stop()
+            }
+        }
+    }
+
     fun toggleOrStart(context: Context, targetMode: String, timerMinutes: Int) {
+        val ctx = context.applicationContext
+        appContext = ctx
         if (targetMode == "off" || mode == targetMode) {
             stop()
             return
@@ -39,13 +77,23 @@ object NoisePlayer {
         } else {
             0L
         }
+        registerReceivers(ctx)
         if (targetMode.startsWith("custom:")) {
             val uriStr = targetMode.removePrefix("custom:")
-            startCustomAudio(context.applicationContext, targetMode, uriStr)
+            startCustomAudio(ctx, targetMode, uriStr)
         } else {
             startNoiseStream(targetMode)
         }
+        if (mode != "off") {
+            showNotification(ctx)
+        }
         onStateChanged?.invoke()
+    }
+
+    fun refreshNotification(context: Context) {
+        val ctx = context.applicationContext
+        appContext = ctx
+        if (mode != "off") showNotification(ctx)
     }
 
     fun updateTimer(timerMinutes: Int) {
@@ -54,6 +102,7 @@ object NoisePlayer {
         } else {
             0L
         }
+        appContext?.let { if (mode != "off") showNotification(it) }
         onStateChanged?.invoke()
     }
 
@@ -70,7 +119,6 @@ object NoisePlayer {
     fun stop() {
         stopInternal(notify = true)
     }
-
     private fun stopInternal(notify: Boolean) {
         mode = "off"
         stopAtMs = 0L
@@ -85,9 +133,129 @@ object NoisePlayer {
             mp?.release()
         } catch (_: Exception) {
         }
-        if (notify) {
-            onStateChanged?.invoke()
+        appContext?.let { ctx ->
+            unregisterReceivers(ctx)
+            cancelNotification(ctx)
         }
+        if (notify) onStateChanged?.invoke()
+    }
+
+    private fun registerReceivers(ctx: Context) {
+        if (receiversRegistered) return
+        try {
+            ContextCompat.registerReceiver(
+                ctx,
+                noisyReceiver,
+                IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+                ContextCompat.RECEIVER_EXPORTED
+            )
+            ContextCompat.registerReceiver(
+                ctx,
+                stopActionReceiver,
+                IntentFilter(ACTION_STOP),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            receiversRegistered = true
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun unregisterReceivers(ctx: Context) {
+        if (!receiversRegistered) return
+        try {
+            ctx.unregisterReceiver(noisyReceiver)
+        } catch (_: Exception) {
+        }
+        try {
+            ctx.unregisterReceiver(stopActionReceiver)
+        } catch (_: Exception) {
+        }
+        receiversRegistered = false
+    }
+
+    private fun showNotification(ctx: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Воспроизведение сна",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                setShowBadge(false)
+                enableVibration(false)
+                setSound(null, null)
+            }
+            nm.createNotificationChannel(channel)
+        }
+
+        val title = when {
+            mode == "white" -> "Белый шум"
+            mode == "pink" -> "Розовый шум"
+            mode.startsWith("custom:") -> {
+                val uriStr = mode.removePrefix("custom:")
+                SleepStorage.loadCustomTracks(ctx).find { it.uri == uriStr }?.name ?: "Моя музыка"
+            }
+            else -> "HyperSleep"
+        }
+        val subtitle = if (stopAtMs > System.currentTimeMillis()) {
+            val mins = ((stopAtMs - System.currentTimeMillis() + 59_999L) / 60_000L).toInt()
+            "Автовыключение через $mins мин"
+        } else {
+            "Играет • нажми «Выключить» для остановки"
+        }
+
+        val openIntent = Intent(ctx, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val openPi = PendingIntent.getActivity(
+            ctx,
+            7072,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val stopIntent = Intent(ACTION_STOP).setPackage(ctx.packageName)
+        val stopPi = PendingIntent.getBroadcast(
+            ctx,
+            7073,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val stopAction = Notification.Action.Builder(
+            Icon.createWithResource(ctx, android.R.drawable.ic_media_pause),
+            "Выключить",
+            stopPi
+        ).build()
+
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(ctx, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(ctx)
+        }
+
+        val notification = builder
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle(title)
+            .setContentText(subtitle)
+            .setContentIntent(openPi)
+            .addAction(stopAction)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
+
+        nm.notify(NOTIF_ID, notification)
+    }
+
+    private fun cancelNotification(ctx: Context) {
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        nm.cancel(NOTIF_ID)
     }
 
     private fun startCustomAudio(context: Context, activeMode: String, uriStr: String) {
@@ -163,12 +331,9 @@ object NoisePlayer {
             while (mode == activeMode) {
                 val stopAt = stopAtMs
                 if (stopAt > 0L && System.currentTimeMillis() >= stopAt) {
-                    mode = "off"
-                    stopAtMs = 0L
-                    onStateChanged?.invoke()
+                    stopInternal(notify = true)
                     break
                 }
-
                 val gain = (volumePercent / 100f).coerceIn(0f, 1f) * 0.45f
                 for (i in buffer.indices) {
                     val white = Random.nextFloat() * 2f - 1f
