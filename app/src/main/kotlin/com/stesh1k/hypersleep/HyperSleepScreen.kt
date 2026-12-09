@@ -1,0 +1,1340 @@
+package com.stesh1k.hypersleep
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+private val BgBlack = Color(0xFF000000)
+private val CardDark = Color(0xFF101014)
+private val CardDark2 = Color(0xFF17171D)
+private val BorderDark = Color(0xFF23232C)
+private val TextPrimary = Color(0xFFF4F4F6)
+private val TextMuted = Color(0xFF8E8E9A)
+private val AccentPurple = Color(0xFF7C6BFF)
+private val GreenOk = Color(0xFF22C55E)
+private val AmberWarn = Color(0xFFF59E0B)
+
+data class HyperSleepUiState(
+    val settings: SleepSettings = SleepSettings(),
+    val usageGranted: Boolean = false,
+    val googleGranted: Boolean = false,
+    val googleSubscribed: Boolean = false,
+    val googleLastPing: Long = 0L,
+    val manualStartMs: Long = 0L,
+    val noiseMode: String = "off",
+    val noiseVolume: Int = 50,
+    val noiseStopAtMs: Long = 0L,
+    val sessions: List<SleepSession> = emptyList()
+)
+
+data class HyperSleepActions(
+    val onSelectTrackingMode: (String) -> Unit,
+    val onRequestUsagePermission: () -> Unit,
+    val onRequestGooglePermission: () -> Unit,
+    val onSyncNow: () -> Unit,
+    val onToggleManualSleep: () -> Unit,
+    val onUpdateSettings: (SleepSettings) -> Unit,
+    val onAddManualEntry: (Long, Long, String) -> Unit,
+    val onDeleteEntry: (Int) -> Unit,
+    val onSetAlarm: (Int, Int) -> Unit,
+    val onToggleNoise: (String, Int) -> Unit,
+    val onChangeNoiseTimer: (Int) -> Unit,
+    val onChangeNoiseVolume: (Int) -> Unit,
+    val onExportBackup: () -> Unit,
+    val onImportBackup: () -> Unit
+)
+
+@Composable
+fun HyperSleepApp(
+    state: HyperSleepUiState,
+    snackbarHostState: SnackbarHostState,
+    actions: HyperSleepActions
+) {
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var showManualDialog by remember { mutableStateOf(false) }
+    var showHelpDialog by remember { mutableStateOf(false) }
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(state.manualStartMs, state.noiseStopAtMs) {
+        while (true) {
+            nowMs = System.currentTimeMillis()
+            val fastTick = state.manualStartMs > 0L || state.noiseStopAtMs > 0L
+            delay(if (fastTick) 1000L else 20_000L)
+        }
+    }
+
+    val mode = state.settings.trackingMode
+    val isReady = (mode == "usage" && state.usageGranted) || (mode == "google" && state.googleGranted)
+    val badgeText = when {
+        mode == "off" -> "Авто: Выкл"
+        !isReady -> "Нет доступа"
+        mode == "google" -> "Google Sleep"
+        else -> "HyperSleep AI"
+    }
+
+    Scaffold(
+        containerColor = BgBlack,
+        snackbarHost = {
+            SnackbarHost(hostState = snackbarHostState) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    containerColor = Color(0xFF1F1F29),
+                    contentColor = TextPrimary,
+                    shape = RoundedCornerShape(14.dp)
+                )
+            }
+        },
+        topBar = {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(BgBlack)
+                    .statusBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = buildAnnotatedString {
+                        withStyle(SpanStyle(color = TextPrimary, fontWeight = FontWeight.Bold)) {
+                            append("Hyper")
+                        }
+                        withStyle(SpanStyle(color = AccentPurple, fontWeight = FontWeight.Bold)) {
+                            append("Sleep")
+                        }
+                    },
+                    fontSize = 22.sp
+                )
+                Surface(
+                    onClick = { selectedTab = 3 },
+                    shape = CircleShape,
+                    color = CardDark2,
+                    border = BorderStroke(
+                        1.dp,
+                        if (isReady) AccentPurple.copy(alpha = 0.5f) else BorderDark
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(if (isReady) GreenOk else TextMuted)
+                        )
+                        Text(
+                            text = badgeText,
+                            fontSize = 12.sp,
+                            color = if (isReady) Color(0xFFD8D3FF) else TextMuted,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        },
+        bottomBar = {
+            NavigationBar(
+                containerColor = Color(0xFF0A0A0D),
+                tonalElevation = 0.dp
+            ) {
+                val items = listOf(
+                    Triple("Сон", Icons.Rounded.Bedtime, 0),
+                    Triple("Статистика", Icons.Rounded.BarChart, 1),
+                    Triple("Звуки", Icons.Rounded.Headphones, 2),
+                    Triple("Настройки", Icons.Rounded.Settings, 3)
+                )
+                items.forEach { (label, icon, index) ->
+                    NavigationBarItem(
+                        selected = selectedTab == index,
+                        onClick = { selectedTab = index },
+                        icon = { Icon(icon, contentDescription = label) },
+                        label = { Text(label, fontSize = 11.sp) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = AccentPurple,
+                            selectedTextColor = AccentPurple,
+                            indicatorColor = AccentPurple.copy(alpha = 0.16f),
+                            unselectedIconColor = TextMuted,
+                            unselectedTextColor = TextMuted
+                        )
+                    )
+                }
+            }
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            when (selectedTab) {
+                0 -> SleepTab(
+                    state = state,
+                    nowMs = nowMs,
+                    isReady = isReady,
+                    onOpenSettings = { selectedTab = 3 },
+                    onToggleManual = actions.onToggleManualSleep,
+                    onSetAlarm = actions.onSetAlarm
+                )
+                1 -> StatsTab(
+                    state = state,
+                    onGoalDelta = { delta ->
+                        val next = (state.settings.sleepGoalHours + delta).coerceIn(4.0f, 12.0f)
+                        actions.onUpdateSettings(state.settings.copy(sleepGoalHours = next))
+                    },
+                    onOpenManualDialog = { showManualDialog = true },
+                    onDeleteEntry = actions.onDeleteEntry
+                )
+                2 -> SoundsTab(
+                    state = state,
+                    nowMs = nowMs,
+                    onToggleNoise = actions.onToggleNoise,
+                    onChangeTimer = actions.onChangeNoiseTimer,
+                    onChangeVolume = actions.onChangeNoiseVolume
+                )
+                3 -> SettingsTab(
+                    state = state,
+                    onSelectMode = actions.onSelectTrackingMode,
+                    onSyncNow = actions.onSyncNow,
+                    onOpenHelp = { showHelpDialog = true },
+                    onUpdateSettings = actions.onUpdateSettings,
+                    onExportBackup = actions.onExportBackup,
+                    onImportBackup = actions.onImportBackup
+                )
+            }
+        }
+    }
+
+    if (showManualDialog) {
+        ManualSleepDialog(
+            onDismiss = { showManualDialog = false },
+            onSave = { startMs, endMs, quality ->
+                actions.onAddManualEntry(startMs, endMs, quality)
+                showManualDialog = false
+            }
+        )
+    }
+
+    if (showHelpDialog) {
+        HelpPermissionDialog(
+            onDismiss = { showHelpDialog = false },
+            onOpenSystemSettings = {
+                showHelpDialog = false
+                actions.onRequestUsagePermission()
+            }
+        )
+    }
+}
+
+@Composable
+private fun SleepTab(
+    state: HyperSleepUiState,
+    nowMs: Long,
+    isReady: Boolean,
+    onOpenSettings: () -> Unit,
+    onToggleManual: () -> Unit,
+    onSetAlarm: (Int, Int) -> Unit
+) {
+    val isSleeping = state.manualStartMs > 0L
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        if (!isReady && state.settings.trackingMode != "off") {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = AmberWarn.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, AmberWarn.copy(alpha = 0.4f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "Авто-отслеживание сна пока не настроено — выдай доступ в настройках.",
+                            color = Color(0xFFFDE68A),
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = onOpenSettings,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = AmberWarn,
+                                contentColor = Color.Black
+                            ),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text("Настроить", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = CardDark,
+                border = BorderStroke(1.dp, BorderDark)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 22.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val ringColor = if (isSleeping) GreenOk.copy(alpha = 0.65f) else AccentPurple.copy(alpha = 0.55f)
+                    val bgBrush = if (isSleeping) {
+                        Brush.radialGradient(listOf(Color(0xFF123020), Color(0xFF0B0F0D)))
+                    } else {
+                        Brush.radialGradient(listOf(Color(0xFF211C40), Color(0xFF0D0D12)))
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(192.dp)
+                            .clip(CircleShape)
+                            .background(bgBrush)
+                            .border(2.dp, ringColor, CircleShape)
+                            .clickable(onClick = onToggleManual),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.sleep_moon),
+                                contentDescription = "Режим сна",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .clip(RoundedCornerShape(18.dp))
+                            )
+                            Text(
+                                text = if (isSleeping) "Проснуться" else "Лечь спать",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TextPrimary
+                            )
+                            val subTimer = if (isSleeping) {
+                                val sec = ((nowMs - state.manualStartMs) / 1000L).coerceAtLeast(0L)
+                                "${pad2((sec / 3600).toInt())}:${pad2(((sec % 3600) / 60).toInt())}:${pad2((sec % 60).toInt())}"
+                            } else {
+                                "Ручной таймер"
+                            }
+                            Text(
+                                text = subTimer,
+                                fontSize = 13.sp,
+                                color = if (isSleeping) GreenOk else TextMuted
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = CardDark,
+                border = BorderStroke(1.dp, BorderDark)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Калькулятор пробуждения", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                        Text("Тап = будильник", fontSize = 12.sp, color = TextMuted)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Нажми на время, чтобы сразу поставить системный будильник:",
+                        fontSize = 12.sp,
+                        color = TextMuted
+                    )
+                    Spacer(Modifier.height(12.dp))
+
+                    val baseMs = nowMs + (state.settings.fallAsleepMin.coerceAtLeast(5)) * 60_000L
+                    val cycles = listOf(3, 4, 5, 6)
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        cycles.chunked(2).forEach { rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                rowItems.forEach { c ->
+                                    val cal = Calendar.getInstance().apply {
+                                        timeInMillis = baseMs + c * 90 * 60_000L
+                                    }
+                                    val hh = cal.get(Calendar.HOUR_OF_DAY)
+                                    val mm = cal.get(Calendar.MINUTE)
+                                    val isBest = c == 5
+                                    val hrsText = (c * 1.5).toString().removeSuffix(".0")
+
+                                    Surface(
+                                        onClick = { onSetAlarm(hh, mm) },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (isBest) AccentPurple.copy(alpha = 0.12f) else CardDark2,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isBest) AccentPurple.copy(alpha = 0.65f) else BorderDark
+                                        )
+                                    ) {
+                                        Column(modifier = Modifier.padding(12.dp)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "${pad2(hh)}:${pad2(mm)}",
+                                                    fontSize = 20.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = TextPrimary
+                                                )
+                                                Icon(
+                                                    Icons.Rounded.Alarm,
+                                                    contentDescription = null,
+                                                    tint = if (isBest) AccentPurple else TextMuted,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                            Spacer(Modifier.height(3.dp))
+                                            Text(
+                                                text = "$c циклов • $hrsText ч сна",
+                                                fontSize = 12.sp,
+                                                color = TextMuted
+                                            )
+                                            if (isBest) {
+                                                Spacer(Modifier.height(6.dp))
+                                                Surface(
+                                                                                                        shape = RoundedCornerShape(6.dp),
+                                                    color = AccentPurple.copy(alpha = 0.25f)
+                                                ) {
+                                                    Text(
+                                                        text = "Оптимально",
+                                                        fontSize = 10.sp,
+                                                        color = Color(0xFFD8D3FF),
+                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+@Composable
+private fun StatsTab(
+    state: HyperSleepUiState,
+    onGoalDelta: (Float) -> Unit,
+    onOpenManualDialog: () -> Unit,
+    onDeleteEntry: (Int) -> Unit
+) {
+    val sessions = state.sessions
+    val avgMs = if (sessions.isNotEmpty()) {
+        sessions.sumOf { it.durationMs } / sessions.size
+    } else {
+        0L
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val boxes = listOf(
+                    formatDurationMs(avgMs) to "Средний сон",
+                    String.format(Locale.US, "%.1f ч", state.settings.sleepGoalHours) to "Цель сна",
+                    sessions.size.toString() to "Записей"
+                )
+                boxes.forEach { (value, label) ->
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp),
+                        color = CardDark,
+                        border = BorderStroke(1.dp, BorderDark)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(value, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                            Spacer(Modifier.height(4.dp))
+                            Text(label, fontSize = 11.sp, color = TextMuted)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = CardDark,
+                border = BorderStroke(1.dp, BorderDark)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("График за 7 ночей", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilledIconButton(
+                                onClick = { onGoalDelta(-0.5f) },
+                                modifier = Modifier.size(28.dp),
+                                colors = IconButtonDefaults.filledIconButtonColors(containerColor = CardDark2)
+                            ) {
+                                Icon(Icons.Rounded.Remove, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
+                            Text("Цель", fontSize = 12.sp, color = TextMuted)
+                            FilledIconButton(
+                                onClick = { onGoalDelta(0.5f) },
+                                modifier = Modifier.size(28.dp),
+                                colors = IconButtonDefaults.filledIconButtonColors(containerColor = CardDark2)
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+                    val recent = sessions.take(7).reversed()
+                    if (recent.isEmpty()) {
+                        Text(
+                            text = "Пока нет данных для графика",
+                            fontSize = 12.sp,
+                            color = TextMuted,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 28.dp)
+                        )
+                    } else {
+                        val goalMs = (state.settings.sleepGoalHours * 3_600_000f).coerceAtLeast(1f)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(112.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            recent.forEach { item ->
+                                val ratio = (item.durationMs / goalMs).coerceIn(0.12f, 1f)
+                                val reachedGoal = item.durationMs >= goalMs * 0.9f
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(26.dp)
+                                            .height((88f * ratio).dp)
+                                            .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 2.dp, bottomEnd = 2.dp))
+                                            .background(if (reachedGoal) GreenOk else AccentPurple)
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(formatDateMs(item.end), fontSize = 10.sp, color = TextMuted)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Button(
+                onClick = onOpenManualDialog,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = AccentPurple)
+            ) {
+                Text("+ Добавить сон вручную", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            }
+        }
+
+        if (sessions.isEmpty()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = CardDark,
+                    border = BorderStroke(1.dp, BorderDark)
+                ) {
+                    Text(
+                        text = "История сна пуста",
+                        fontSize = 13.sp,
+                        color = TextMuted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp)
+                    )
+                }
+            }
+        } else {
+            itemsIndexed(sessions, key = { idx, s -> "${s.id}_$idx" }) { index, session ->
+                SessionCard(session = session, onDelete = { onDeleteEntry(index) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun SessionCard(session: SleepSession, onDelete: () -> Unit) {
+    val totalSpan = (session.end - session.start).coerceAtLeast(1L)
+    val awakeSegs = session.segments.filter { it.type == "awake" }
+    val totalAwakeMin = (awakeSegs.sumOf { (it.end - it.start).coerceAtLeast(0L) } / 60_000L).toInt()
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = CardDark,
+        border = BorderStroke(1.dp, BorderDark)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            text = formatDurationMs(session.durationMs),
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("чистого сна", fontSize = 12.sp, color = TextMuted)
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "${formatDateMs(session.start)} • ${session.source}",
+                        fontSize = 12.sp,
+                        color = TextMuted
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = CardDark2
+                    ) {
+                        Text(
+                            text = session.quality,
+                            fontSize = 11.sp,
+                            color = TextPrimary,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                    IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Удалить", tint = TextMuted, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(10.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF1B1B24)),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                session.segments.forEach { seg ->
+                    val weight = ((seg.end - seg.start).toFloat() / totalSpan).coerceAtLeast(0.02f)
+                    Box(
+                        modifier = Modifier
+                            .weight(weight)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(if (seg.type == "awake") AmberWarn else AccentPurple)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(formatTimeMs(session.start), fontSize = 11.sp, color = TextMuted)
+                if (awakeSegs.isNotEmpty()) {
+                    Text(
+                        text = "Пробуждений: ${awakeSegs.size} ($totalAwakeMin м)",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = AmberWarn
+                    )
+                } else {
+                    Text("Непрерывный сон", fontSize = 11.sp, color = TextMuted)
+                }
+                Text(formatTimeMs(session.end), fontSize = 11.sp, color = TextMuted)
+            }
+
+            if (awakeSegs.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                val details = awakeSegs.joinToString(", ") { seg ->
+                    val mins = ((seg.end - seg.start) / 60_000L).coerceAtLeast(1L)
+                    "${formatTimeMs(seg.start)}–${formatTimeMs(seg.end)} ($mins м)"
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = AmberWarn.copy(alpha = 0.09f),
+                    border = BorderStroke(1.dp, AmberWarn.copy(alpha = 0.25f))
+                ) {
+                    Text(
+                        text = "⏰ Просыпался: $details",
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        color = Color(0xFFFCD34D),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+@Composable
+private fun SoundsTab(
+    state: HyperSleepUiState,
+    nowMs: Long,
+    onToggleNoise: (String, Int) -> Unit,
+    onChangeTimer: (Int) -> Unit,
+    onChangeVolume: (Int) -> Unit
+) {
+    var selectedTimerMin by remember { mutableIntStateOf(30) }
+
+    val timerStatus = when {
+        state.noiseMode == "off" -> "Выкл"
+        state.noiseStopAtMs > nowMs -> {
+            val rem = ((state.noiseStopAtMs - nowMs + 59_999L) / 60_000L).toInt()
+            "Выключится через $rem мин"
+        }
+        else -> "Играет без таймера"
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = CardDark,
+                border = BorderStroke(1.dp, BorderDark)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Фоновый шум для сна", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                        Text(timerStatus, fontSize = 12.sp, color = if (state.noiseMode != "off") AccentPurple else TextMuted)
+                    }
+                    Spacer(Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        val sounds = listOf(
+                            Triple("white", "Белый шум", R.drawable.noise_white),
+                            Triple("pink", "Розовый шум", R.drawable.noise_pink)
+                        )
+                        sounds.forEach { (id, title, resId) ->
+                            val active = state.noiseMode == id
+                            Surface(
+                                onClick = { onToggleNoise(id, selectedTimerMin) },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (active) AccentPurple.copy(alpha = 0.16f) else CardDark2,
+                                border = BorderStroke(1.dp, if (active) AccentPurple else BorderDark)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(vertical = 16.dp, horizontal = 12.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Image(
+                                        painter = painterResource(id = resId),
+                                        contentDescription = title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(58.dp)
+                                            .clip(RoundedCornerShape(15.dp))
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        text = "Громкость: ${state.noiseVolume}%",
+                        fontSize = 12.sp,
+                        color = TextMuted
+                    )
+                    Slider(
+                        value = state.noiseVolume.toFloat(),
+                        onValueChange = { onChangeVolume(it.toInt()) },
+                        valueRange = 5f..100f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = AccentPurple,
+                            activeTrackColor = AccentPurple,
+                            inactiveTrackColor = CardDark2
+                        )
+                    )
+                }
+            }
+        }
+
+        item {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = CardDark,
+                border = BorderStroke(1.dp, BorderDark)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("Таймер автоотключения", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    Spacer(Modifier.height(10.dp))
+                    val presets = listOf(0 to "Без таймера", 15 to "15 мин", 30 to "30 мин", 60 to "60 мин", 90 to "90 мин")
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        presets.chunked(3).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                row.forEach { (mins, lbl) ->
+                                    val selected = selectedTimerMin == mins
+                                    Surface(
+                                        onClick = {
+                                            selectedTimerMin = mins
+                                            onChangeTimer(mins)
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (selected) AccentPurple else CardDark2,
+                                        border = BorderStroke(1.dp, if (selected) AccentPurple else BorderDark)
+                                    ) {
+                                        Text(
+                                            text = lbl,
+                                            fontSize = 12.sp,
+                                            color = if (selected) Color.White else TextPrimary,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsTab(
+    state: HyperSleepUiState,
+    onSelectMode: (String) -> Unit,
+    onSyncNow: () -> Unit,
+    onOpenHelp: () -> Unit,
+    onUpdateSettings: (SleepSettings) -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit
+) {
+    val s = state.settings
+    val mode = s.trackingMode
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = CardDark,
+                border = BorderStroke(1.dp, BorderDark)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("Метод отслеживания сна", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Оба метода работают без постоянной фоновой службы и фиксируют ночные пробуждения.",
+                        fontSize = 12.sp,
+                        color = TextMuted
+                    )
+                    Spacer(Modifier.height(12.dp))
+
+                    MethodOptionCard(
+                        title = "Алгоритм HyperSleep",
+                        statusText = if (state.usageGranted) "Уполномоченный" else "Нет доступа • нажми для выдачи",
+                        statusOk = state.usageGranted,
+                        description = "Необходимые данные: Данные об использовании. Фиксирует ночные разблокировки от 2 до 50 мин.",
+                        selected = mode == "usage",
+                        icon = Icons.Rounded.PhoneAndroid,
+                        extraHelpLabel = "? Как разблокировать доступ",
+                        onHelpClick = onOpenHelp,
+                        onClick = { onSelectMode("usage") }
+                    )
+
+                    Spacer(Modifier.height(10.dp))
+
+                    val googleStatus = when {
+                        !state.googleGranted -> "Нет доступа • нажми для выдачи"
+                        state.googleLastPing > 0L -> "Уполномоченный • сигнал в ${formatTimeMs(state.googleLastPing)}"
+                        state.googleSubscribed -> "Уполномоченный • активен"
+                        else -> "Уполномоченный"
+                    }
+                    MethodOptionCard(
+                        title = "Google Sleep API",
+                        statusText = googleStatus,
+                        statusOk = state.googleGranted,
+                        description = "Необходимые данные: Распознавание деятельности. Анализирует свет, движение и экран через Google.",
+                        selected = mode == "google",
+                        icon = Icons.Rounded.DirectionsRun,
+                        onClick = { onSelectMode("google") }
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val actionLabel = when {
+                            mode == "usage" && !state.usageGranted -> "Выдать доступ к статистике"
+                            mode == "google" && !state.googleGranted -> "Разрешить физ. активность"
+                            else -> "Проверить сон сейчас"
+                        }
+                        Button(
+                            onClick = onSyncNow,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(11.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentPurple)
+                        ) {
+                            Text(actionLabel, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                        }
+                        OutlinedButton(
+                            onClick = { onSelectMode("off") },
+                            shape = RoundedCornerShape(11.dp),
+                            border = BorderStroke(1.dp, if (mode == "off") Color(0xFFEF4444).copy(alpha = 0.5f) else BorderDark)
+                        ) {
+                            Text(
+                                "Выкл",
+                                fontSize = 13.sp,
+                                color = if (mode == "off") Color(0xFFFCA5A5) else TextMuted
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = CardDark,
+                border = BorderStroke(1.dp, BorderDark)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("Параметры ночного окна", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "После «Конца утра» дневная активность не засчитывается как сон — дневной сон можно добавить вручную.",
+                        fontSize = 12.sp,
+                        color = TextMuted
+                    )
+                    Spacer(Modifier.height(8.dp))
+
+                    SettingStepperRow(
+                        label = "Начало ночи",
+                        valueText = "${pad2(s.nightStartHour)}:00",
+                        onMinus = { onUpdateSettings(s.copy(nightStartHour = (s.nightStartHour + 23) % 24)) },
+                        onPlus = { onUpdateSettings(s.copy(nightStartHour = (s.nightStartHour + 1) % 24)) }
+                    )
+                    SettingStepperRow(
+                        label = "Конец утра",
+                        valueText = "${pad2(s.nightEndHour)}:00",
+                        onMinus = { onUpdateSettings(s.copy(nightEndHour = (s.nightEndHour + 23) % 24)) },
+                        onPlus = { onUpdateSettings(s.copy(nightEndHour = (s.nightEndHour + 1) % 24)) }
+                    )
+                    SettingStepperRow(
+                        label = "Время на засыпание",
+                        valueText = "${s.fallAsleepMin} м",
+                        onMinus = { onUpdateSettings(s.copy(fallAsleepMin = (s.fallAsleepMin - 5).coerceAtLeast(0))) },
+                        onPlus = { onUpdateSettings(s.copy(fallAsleepMin = (s.fallAsleepMin + 5).coerceAtMost(45))) }
+                    )
+                    SettingStepperRow(
+                        label = "Мин. запись сна",
+                        valueText = "${s.minSleepMin} м",
+                        onMinus = { onUpdateSettings(s.copy(minSleepMin = (s.minSleepMin - 15).coerceAtLeast(15))) },
+                        onPlus = { onUpdateSettings(s.copy(minSleepMin = (s.minSleepMin + 15).coerceAtMost(240))) }
+                    )
+                }
+            }
+        }
+
+        item {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = CardDark,
+                border = BorderStroke(1.dp, BorderDark)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("Резервная копия данных", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = onExportBackup,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, BorderDark)
+                        ) {
+                            Text("Экспорт JSON", fontSize = 13.sp, color = TextPrimary)
+                        }
+                        OutlinedButton(
+                            onClick = onImportBackup,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, BorderDark)
+                        ) {
+                            Text("Импорт JSON", fontSize = 13.sp, color = TextPrimary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+@Composable
+private fun MethodOptionCard(
+    title: String,
+    statusText: String,
+    statusOk: Boolean,
+    description: String,
+    selected: Boolean,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    extraHelpLabel: String? = null,
+    onHelpClick: (() -> Unit)? = null,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) AccentPurple.copy(alpha = 0.10f) else CardDark2,
+        border = BorderStroke(1.dp, if (selected) AccentPurple else BorderDark)
+    ) {
+        Column(modifier = Modifier.padding(13.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(11.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(Color(0xFF101016))
+                        .border(1.dp, BorderDark, RoundedCornerShape(11.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, contentDescription = null, tint = AccentPurple, modifier = Modifier.size(20.dp))
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    Text(
+                        text = statusText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (statusOk) GreenOk else AmberWarn
+                    )
+                }
+                RadioButton(
+                    selected = selected,
+                    onClick = onClick,
+                    colors = RadioButtonDefaults.colors(selectedColor = AccentPurple, unselectedColor = TextMuted)
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            HorizontalDivider(color = Color(0xFF22222C))
+            Spacer(Modifier.height(8.dp))
+            Text(description, fontSize = 11.sp, lineHeight = 15.sp, color = TextMuted)
+            if (extraHelpLabel != null && onHelpClick != null) {
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    onClick = onHelpClick,
+                    shape = RoundedCornerShape(8.dp),
+                    color = AccentPurple.copy(alpha = 0.18f),
+                    border = BorderStroke(1.dp, AccentPurple.copy(alpha = 0.4f))
+                ) {
+                    Text(
+                        text = extraHelpLabel,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFD8D3FF),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingStepperRow(
+    label: String,
+    valueText: String,
+    onMinus: () -> Unit,
+    onPlus: () -> Unit
+) {
+    HorizontalDivider(color = Color(0xFF1B1B22), modifier = Modifier.padding(vertical = 6.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, fontSize = 13.sp, color = TextPrimary)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilledIconButton(
+                onClick = onMinus,
+                modifier = Modifier.size(28.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = CardDark2)
+            ) {
+                Icon(Icons.Rounded.Remove, contentDescription = null, modifier = Modifier.size(16.dp))
+            }
+            Text(
+                text = valueText,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(min = 52.dp)
+            )
+            FilledIconButton(
+                onClick = onPlus,
+                modifier = Modifier.size(28.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = CardDark2)
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ManualSleepDialog(
+    onDismiss: () -> Unit,
+    onSave: (Long, Long, String) -> Unit
+) {
+    var startH by remember { mutableIntStateOf(23) }
+    var startM by remember { mutableIntStateOf(30) }
+    var endH by remember { mutableIntStateOf(7) }
+    var endM by remember { mutableIntStateOf(30) }
+    var quality by remember { mutableStateOf("Отлично") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF121217),
+        title = { Text("Добавить запись сна", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SettingStepperRow(
+                    label = "Засыпание (час)",
+                    valueText = "${pad2(startH)}:${pad2(startM)}",
+                    onMinus = { startH = (startH + 23) % 24 },
+                    onPlus = { startH = (startH + 1) % 24 }
+                )
+                SettingStepperRow(
+                    label = "Засыпание (мин)",
+                    valueText = "${pad2(startM)} м",
+                    onMinus = { startM = (startM + 50) % 60 },
+                    onPlus = { startM = (startM + 10) % 60 }
+                )
+                SettingStepperRow(
+                    label = "Пробуждение (час)",
+                    valueText = "${pad2(endH)}:${pad2(endM)}",
+                    onMinus = { endH = (endH + 23) % 24 },
+                    onPlus = { endH = (endH + 1) % 24 }
+                )
+                SettingStepperRow(
+                    label = "Пробуждение (мин)",
+                    valueText = "${pad2(endM)} м",
+                    onMinus = { endM = (endM + 50) % 60 },
+                    onPlus = { endM = (endM + 10) % 60 }
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Отлично", "Нормально", "Слабо").forEach { q ->
+                        val active = quality == q
+                        Surface(
+                            onClick = { quality = q },
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (active) AccentPurple else CardDark2
+                        ) {
+                            Text(
+                                text = q,
+                                fontSize = 12.sp,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val endCal = Calendar.getInstance().apply {
+                        set(Calendar.HOUR_OF_DAY, endH)
+                        set(Calendar.MINUTE, endM)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }
+                    val startCal = (endCal.clone() as Calendar).apply {
+                        set(Calendar.HOUR_OF_DAY, startH)
+                        set(Calendar.MINUTE, startM)
+                    }
+                    if (startCal.timeInMillis >= endCal.timeInMillis) {
+                        startCal.add(Calendar.DAY_OF_YEAR, -1)
+                    }
+                    onSave(startCal.timeInMillis, endCal.timeInMillis, quality)
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = AccentPurple)
+            ) {
+                Text("Сохранить", color = Color.White)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Отмена", color = TextMuted)
+            }
+        }
+    )
+}
+
+@Composable
+private fun HelpPermissionDialog(
+    onDismiss: () -> Unit,
+    onOpenSystemSettings: () -> Unit
+) {
+    val steps = listOf(
+        "Нажми «Открыть настройки доступа» и попробуй включить тумблер — появится окно «Доступ запрещён». Закрой его.",
+        "Зажми иконку HyperSleep на рабочем столе и выбери «О приложении».",
+        "В HyperOS пролистай в самый низ и включи «Разрешить запрещенные настройки» (на чистом Android — нажми три точки ⋮ сверху ➔ «Разрешить доступ к настройкам с ограниченным доступом»).",
+        "Вернись в HyperSleep и включи «Разрешить доступ к статистике использования»."
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF121217),
+        title = { Text("Как включить доступ в Android 13+", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                steps.forEachIndexed { idx, stepText ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(AccentPurple),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("${idx + 1}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        }
+                        Text(stepText, fontSize = 12.sp, lineHeight = 16.sp, color = TextPrimary, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onOpenSystemSettings,
+                colors = ButtonDefaults.buttonColors(containerColor = AccentPurple)
+            ) {
+                Text("Открыть настройки доступа", color = Color.White)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Закрыть", color = TextMuted)
+            }
+        }
+    )
+}
+
+private fun pad2(v: Int): String = v.toString().padStart(2, '0')
+
+private fun formatDurationMs(ms: Long): String {
+    val totalMin = (ms / 60_000L).coerceAtLeast(0L)
+    return "${totalMin / 60}ч ${totalMin % 60}м"
+}
+
+private fun formatTimeMs(ms: Long): String =
+    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))
+
+private fun formatDateMs(ms: Long): String =
+    SimpleDateFormat("dd.MM", Locale.getDefault()).format(Date(ms))
