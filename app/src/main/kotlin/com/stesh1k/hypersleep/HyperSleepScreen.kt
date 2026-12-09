@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
@@ -60,7 +61,9 @@ data class HyperSleepUiState(
 )
 
 data class HyperSleepActions(
-    val onSelectTrackingMode: (String) -> Unit,
+    val onToggleUsageTracking: (Boolean) -> Unit,
+    val onToggleGoogleTracking: (Boolean) -> Unit,
+    val onDisableAllTracking: () -> Unit,
     val onRequestUsagePermission: () -> Unit,
     val onRequestGooglePermission: () -> Unit,
     val onSyncNow: () -> Unit,
@@ -77,7 +80,6 @@ data class HyperSleepActions(
     val onExportBackup: () -> Unit,
     val onImportBackup: () -> Unit
 )
-
 @Composable
 fun HyperSleepApp(
     state: HyperSleepUiState,
@@ -97,13 +99,18 @@ fun HyperSleepApp(
         }
     }
 
-    val mode = state.settings.trackingMode
-    val isReady = (mode == "usage" && state.usageGranted) || (mode == "google" && state.googleGranted)
+    val s = state.settings
+    val usageActive = s.useUsageTracking && state.usageGranted
+    val googleActive = s.useGoogleTracking && state.googleGranted
+    val anyEnabled = s.useUsageTracking || s.useGoogleTracking
+    val missingPermission = (s.useUsageTracking && !state.usageGranted) || (s.useGoogleTracking && !state.googleGranted)
+    val isReady = usageActive || googleActive
     val badgeText = when {
-        mode == "off" -> "Авто: Выкл"
-        !isReady -> "Нет доступа"
-        mode == "google" -> "Google Sleep"
-        else -> "HyperSleep AI"
+        !anyEnabled -> "Авто: Выкл"
+        usageActive && googleActive -> "Гибрид AI + Google"
+        usageActive -> "HyperSleep AI"
+        googleActive -> "Google Sleep"
+        else -> "Нет доступа"
     }
 
     Scaffold(
@@ -130,12 +137,8 @@ fun HyperSleepApp(
             ) {
                 Text(
                     text = buildAnnotatedString {
-                        withStyle(SpanStyle(color = TextPrimary, fontWeight = FontWeight.Bold)) {
-                            append("Hyper")
-                        }
-                        withStyle(SpanStyle(color = AccentPurple, fontWeight = FontWeight.Bold)) {
-                            append("Sleep")
-                        }
+                        withStyle(SpanStyle(color = TextPrimary, fontWeight = FontWeight.Bold)) { append("Hyper") }
+                        withStyle(SpanStyle(color = AccentPurple, fontWeight = FontWeight.Bold)) { append("Sleep") }
                     },
                     fontSize = 22.sp
                 )
@@ -143,10 +146,7 @@ fun HyperSleepApp(
                     onClick = { selectedTab = 3 },
                     shape = CircleShape,
                     color = CardDark2,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isReady) AccentPurple.copy(alpha = 0.5f) else BorderDark
-                    )
+                    border = BorderStroke(1.dp, if (isReady) AccentPurple.copy(alpha = 0.5f) else BorderDark)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -170,10 +170,7 @@ fun HyperSleepApp(
             }
         },
         bottomBar = {
-            NavigationBar(
-                containerColor = Color(0xFF0A0A0D),
-                tonalElevation = 0.dp
-            ) {
+            NavigationBar(containerColor = Color(0xFF0A0A0D), tonalElevation = 0.dp) {
                 val items = listOf(
                     Triple("Сон", Icons.Rounded.Bedtime, 0),
                     Triple("Статистика", Icons.Rounded.BarChart, 1),
@@ -198,16 +195,12 @@ fun HyperSleepApp(
             }
         }
     ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
+        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             when (selectedTab) {
                 0 -> SleepTab(
                     state = state,
                     nowMs = nowMs,
-                    isReady = isReady,
+                    isReady = !missingPermission,
                     onOpenSettings = { selectedTab = 3 },
                     onToggleManual = actions.onToggleManualSleep,
                     onSetAlarm = actions.onSetAlarm
@@ -232,7 +225,9 @@ fun HyperSleepApp(
                 )
                 3 -> SettingsTab(
                     state = state,
-                    onSelectMode = actions.onSelectTrackingMode,
+                    onToggleUsage = actions.onToggleUsageTracking,
+                    onToggleGoogle = actions.onToggleGoogleTracking,
+                    onDisableAll = actions.onDisableAllTracking,
                     onSyncNow = actions.onSyncNow,
                     onOpenHelp = { showHelpDialog = true },
                     onUpdateSettings = actions.onUpdateSettings,
@@ -273,13 +268,14 @@ private fun SleepTab(
     onSetAlarm: (Int, Int) -> Unit
 ) {
     val isSleeping = state.manualStartMs > 0L
+    val anyEnabled = state.settings.useUsageTracking || state.settings.useGoogleTracking
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        if (!isReady && state.settings.trackingMode != "off") {
+        if (!isReady && anyEnabled) {
             item {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -479,7 +475,6 @@ private fun SleepTab(
         }
     }
 }
-
 @Composable
 private fun StatsTab(
     state: HyperSleepUiState,
@@ -647,7 +642,6 @@ private fun StatsTab(
         }
     }
 }
-
 @Composable
 private fun SessionCard(session: SleepSession, onDelete: () -> Unit) {
     val totalSpan = (session.end - session.start).coerceAtLeast(1L)
@@ -766,6 +760,7 @@ private fun SessionCard(session: SleepSession, onDelete: () -> Unit) {
         }
     }
 }
+
 @Composable
 private fun SoundsTab(
     state: HyperSleepUiState,
@@ -985,7 +980,9 @@ private fun SoundsTab(
 @Composable
 private fun SettingsTab(
     state: HyperSleepUiState,
-    onSelectMode: (String) -> Unit,
+    onToggleUsage: (Boolean) -> Unit,
+    onToggleGoogle: (Boolean) -> Unit,
+    onDisableAll: () -> Unit,
     onSyncNow: () -> Unit,
     onOpenHelp: () -> Unit,
     onUpdateSettings: (SleepSettings) -> Unit,
@@ -993,7 +990,7 @@ private fun SettingsTab(
     onImportBackup: () -> Unit
 ) {
     val s = state.settings
-    val mode = s.trackingMode
+    val anyEnabled = s.useUsageTracking || s.useGoogleTracking
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -1007,10 +1004,10 @@ private fun SettingsTab(
                 border = BorderStroke(1.dp, BorderDark)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Метод отслеживания сна", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    Text("Методы отслеживания сна", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Оба метода работают без постоянной фоновой службы и фиксируют ночные пробуждения.",
+                        "Можно включить оба метода сразу: Google определит точное время засыпания по датчикам, а алгоритм HyperSleep добавит ночные пробуждения.",
                         fontSize = 12.sp,
                         color = TextMuted
                     )
@@ -1020,12 +1017,12 @@ private fun SettingsTab(
                         title = "Алгоритм HyperSleep",
                         statusText = if (state.usageGranted) "Уполномоченный" else "Нет доступа • нажми для выдачи",
                         statusOk = state.usageGranted,
-                        description = "Необходимые данные: Данные об использовании. Фиксирует ночные разблокировки от 2 до 50 мин.",
-                        selected = mode == "usage",
+                        description = "Данные об использовании: фиксирует точные ночные разблокировки экрана от 2 до 50 мин.",
+                        checked = s.useUsageTracking,
                         icon = Icons.Rounded.PhoneAndroid,
                         extraHelpLabel = "? Как разблокировать доступ",
                         onHelpClick = onOpenHelp,
-                        onClick = { onSelectMode("usage") }
+                        onToggle = { onToggleUsage(!s.useUsageTracking) }
                     )
 
                     Spacer(Modifier.height(10.dp))
@@ -1040,17 +1037,17 @@ private fun SettingsTab(
                         title = "Google Sleep API",
                         statusText = googleStatus,
                         statusOk = state.googleGranted,
-                        description = "Необходимые данные: Распознавание деятельности. Анализирует свет, движение и экран через Google.",
-                        selected = mode == "google",
+                        description = "Распознавание деятельности: анализирует свет, движение и покой телефона через сервисы Google.",
+                        checked = s.useGoogleTracking,
                         icon = Icons.Rounded.DirectionsRun,
-                        onClick = { onSelectMode("google") }
+                        onToggle = { onToggleGoogle(!s.useGoogleTracking) }
                     )
 
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val actionLabel = when {
-                            mode == "usage" && !state.usageGranted -> "Выдать доступ к статистике"
-                            mode == "google" && !state.googleGranted -> "Разрешить физ. активность"
+                            s.useUsageTracking && !state.usageGranted -> "Выдать доступ к статистике"
+                            s.useGoogleTracking && !state.googleGranted -> "Разрешить физ. активность"
                             else -> "Проверить сон сейчас"
                         }
                         Button(
@@ -1062,14 +1059,14 @@ private fun SettingsTab(
                             Text(actionLabel, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                         }
                         OutlinedButton(
-                            onClick = { onSelectMode("off") },
+                            onClick = onDisableAll,
                             shape = RoundedCornerShape(11.dp),
-                            border = BorderStroke(1.dp, if (mode == "off") Color(0xFFEF4444).copy(alpha = 0.5f) else BorderDark)
+                            border = BorderStroke(1.dp, if (!anyEnabled) Color(0xFFEF4444).copy(alpha = 0.5f) else BorderDark)
                         ) {
                             Text(
                                 "Выкл",
                                 fontSize = 13.sp,
-                                color = if (mode == "off") Color(0xFFFCA5A5) else TextMuted
+                                color = if (!anyEnabled) Color(0xFFFCA5A5) else TextMuted
                             )
                         }
                     }
@@ -1159,17 +1156,17 @@ private fun MethodOptionCard(
     statusText: String,
     statusOk: Boolean,
     description: String,
-    selected: Boolean,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    checked: Boolean,
+    icon: ImageVector,
     extraHelpLabel: String? = null,
     onHelpClick: (() -> Unit)? = null,
-    onClick: () -> Unit
+    onToggle: () -> Unit
 ) {
     Surface(
-        onClick = onClick,
+        onClick = onToggle,
         shape = RoundedCornerShape(14.dp),
-        color = if (selected) AccentPurple.copy(alpha = 0.10f) else CardDark2,
-        border = BorderStroke(1.dp, if (selected) AccentPurple else BorderDark)
+        color = if (checked) AccentPurple.copy(alpha = 0.10f) else CardDark2,
+        border = BorderStroke(1.dp, if (checked) AccentPurple else BorderDark)
     ) {
         Column(modifier = Modifier.padding(13.dp)) {
             Row(
@@ -1195,10 +1192,15 @@ private fun MethodOptionCard(
                         color = if (statusOk) GreenOk else AmberWarn
                     )
                 }
-                RadioButton(
-                    selected = selected,
-                    onClick = onClick,
-                    colors = RadioButtonDefaults.colors(selectedColor = AccentPurple, unselectedColor = TextMuted)
+                Switch(
+                    checked = checked,
+                    onCheckedChange = { onToggle() },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = AccentPurple,
+                        uncheckedThumbColor = TextMuted,
+                        uncheckedTrackColor = Color(0xFF1E1E26)
+                    )
                 )
             }
             Spacer(Modifier.height(8.dp))
@@ -1269,6 +1271,7 @@ private fun SettingStepperRow(
         }
     }
 }
+
 @Composable
 private fun ManualSleepDialog(
     onDismiss: () -> Unit,
