@@ -1,3 +1,16 @@
+package com.stesh1k.hypersleep
+
+import android.app.AppOpsManager
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
+import android.content.Context
+import android.os.Build
+import android.os.PowerManager
+import android.os.Process
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Calendar
+
 object UsageSleepAnalyzer {
     private const val LOOKBACK_MS = 36 * 3_600_000L
     private const val MIN_AWAKE_MS = 2 * 60_000L
