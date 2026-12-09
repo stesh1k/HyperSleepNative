@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
+import kotlin.math.abs
 import kotlin.random.Random
 
 data class SleepSegment(
@@ -24,7 +25,8 @@ data class SleepSession(
 )
 
 data class SleepSettings(
-    val trackingMode: String = "usage",
+    val useUsageTracking: Boolean = true,
+    val useGoogleTracking: Boolean = true,
     val nightStartHour: Int = 21,
     val nightEndHour: Int = 12,
     val minSleepMin: Int = 60,
@@ -48,8 +50,12 @@ object SleepStorage {
 
     fun loadSettings(context: Context): SleepSettings {
         val p = prefs(context)
+        val legacyMode = p.getString("tracking_mode", null)
+        val defaultUsage = legacyMode == null || legacyMode == "usage"
+        val defaultGoogle = legacyMode == null || legacyMode == "google"
         return SleepSettings(
-            trackingMode = p.getString("tracking_mode", "usage") ?: "usage",
+            useUsageTracking = p.getBoolean("use_usage_tracking", defaultUsage),
+            useGoogleTracking = p.getBoolean("use_google_tracking", defaultGoogle),
             nightStartHour = p.getInt("night_start_hour", 21),
             nightEndHour = p.getInt("night_end_hour", 12),
             minSleepMin = p.getInt("min_sleep_min", 60),
@@ -60,7 +66,8 @@ object SleepStorage {
 
     fun saveSettings(context: Context, s: SleepSettings) {
         prefs(context).edit()
-            .putString("tracking_mode", s.trackingMode)
+            .putBoolean("use_usage_tracking", s.useUsageTracking)
+            .putBoolean("use_google_tracking", s.useGoogleTracking)
             .putInt("night_start_hour", s.nightStartHour.coerceIn(0, 23))
             .putInt("night_end_hour", s.nightEndHour.coerceIn(0, 23))
             .putInt("min_sleep_min", s.minSleepMin.coerceIn(15, 240))
@@ -105,7 +112,6 @@ object SleepStorage {
         val hour = cal.get(Calendar.HOUR_OF_DAY)
         return if (startHour <= endHour) hour in startHour..endHour else hour >= startHour || hour <= endHour
     }
-
     fun upsertAutoSession(
         context: Context,
         startMs: Long,
@@ -120,18 +126,74 @@ object SleepStorage {
 
         val list = loadList(p)
         val idx = list.indexOfFirst {
-            it.optString("source") == source &&
+            it.optString("source") != "Вручную" &&
                 it.optLong("start") <= endMs &&
                 it.optLong("end") >= startMs
         }
 
-        val item = buildItem(p, startMs, endMs, sleepMs, source, "", segments)
-        if (idx != -1) {
-            val old = list[idx]
-            val same = old.optLong("start") == startMs &&
-                old.optLong("end") == endMs &&
-                old.optLong("durationMs") == sleepMs &&
-                (old.optJSONArray("segments")?.length() ?: 0) == segments.length()
+        val old = if (idx != -1) list[idx] else null
+        val isGoogle = source == "Google Sleep API"
+
+        val uStart = if (!isGoogle) startMs else (old?.optLong("usageStart", 0L) ?: 0L)
+        val uEnd = if (!isGoogle) endMs else (old?.optLong("usageEnd", 0L) ?: 0L)
+        val uSegs = if (!isGoogle) segments else old?.optJSONArray("usageSegments")
+
+        val gStart = if (isGoogle) startMs else (old?.optLong("googleStart", 0L) ?: 0L)
+        val gEnd = if (isGoogle) endMs else (old?.optLong("googleEnd", 0L) ?: 0L)
+
+        var finalStart = startMs
+        var finalEnd = endMs
+        var finalSleepMs = sleepMs
+        var finalSource = source
+        var finalSegs = segments
+
+        if (uStart > 0L && gStart > 0L) {
+            finalSource = "Гибрид (AI + Google)"
+            val candStart = if (abs(uStart - gStart) <= 3 * 3_600_000L) maxOf(uStart, gStart) else uStart
+            val candEnd = if (abs(uEnd - gEnd) <= 2 * 3_600_000L) minOf(uEnd, gEnd) else uEnd
+            if (candEnd - candStart >= 30 * 60_000L) {
+                finalStart = candStart
+                finalEnd = candEnd
+            } else {
+                finalStart = uStart
+                finalEnd = uEnd
+            }
+            if (uSegs != null && uSegs.length() > 0) {
+                val clipped = clipSegments(uSegs, finalStart, finalEnd)
+                if (clipped.first.length() > 0 && clipped.second > 0L) {
+                    finalSegs = clipped.first
+                    finalSleepMs = clipped.second
+                } else {
+                    finalSegs = JSONArray().put(JSONObject().apply {
+                        put("type", "sleep")
+                        put("start", finalStart)
+                        put("end", finalEnd)
+                    })
+                    finalSleepMs = finalEnd - finalStart
+                }
+            } else {
+                finalSleepMs = finalEnd - finalStart
+            }
+        }
+
+        val item = buildItem(p, finalStart, finalEnd, finalSleepMs, finalSource, "", finalSegs).apply {
+            if (uStart > 0L) {
+                put("usageStart", uStart)
+                put("usageEnd", uEnd)
+                if (uSegs != null) put("usageSegments", uSegs)
+            }
+            if (gStart > 0L) {
+                put("googleStart", gStart)
+                put("googleEnd", gEnd)
+            }
+        }
+
+        if (old != null) {
+            val same = old.optLong("start") == finalStart &&
+                old.optLong("end") == finalEnd &&
+                old.optLong("durationMs") == finalSleepMs &&
+                old.optString("source") == finalSource &&
+                (old.optJSONArray("segments")?.length() ?: 0) == finalSegs.length()
             if (same) return false
             list[idx] = item
         } else {
@@ -140,6 +202,26 @@ object SleepStorage {
 
         saveList(p, list)
         return true
+    }
+
+    private fun clipSegments(raw: JSONArray, boundStart: Long, boundEnd: Long): Pair<JSONArray, Long> {
+        val out = JSONArray()
+        var sleepTotal = 0L
+        for (i in 0 until raw.length()) {
+            val seg = raw.getJSONObject(i)
+            val s = maxOf(seg.optLong("start"), boundStart)
+            val e = minOf(seg.optLong("end"), boundEnd)
+            if (e > s) {
+                val type = seg.optString("type", "sleep")
+                out.put(JSONObject().apply {
+                    put("type", type)
+                    put("start", s)
+                    put("end", e)
+                })
+                if (type == "sleep") sleepTotal += (e - s)
+            }
+        }
+        return out to sleepTotal
     }
 
     fun addSessionWithQuality(
