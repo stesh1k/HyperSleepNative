@@ -108,7 +108,9 @@ class MainActivity : ComponentActivity() {
         refreshState()
 
         val actions = HyperSleepActions(
-            onSelectTrackingMode = { mode -> selectTrackingMode(mode) },
+            onToggleUsageTracking = { enabled -> setUsageTracking(enabled) },
+            onToggleGoogleTracking = { enabled -> setGoogleTracking(enabled) },
+            onDisableAllTracking = { disableAllTracking() },
             onRequestUsagePermission = { requestUsagePermission() },
             onRequestGooglePermission = { requestGooglePermission() },
             onSyncNow = { syncNow() },
@@ -139,9 +141,7 @@ class MainActivity : ComponentActivity() {
                 NoisePlayer.updateVolume(percent)
                 refreshState()
             },
-            onAddCustomTrack = {
-                pickAudioLauncher.launch(arrayOf("audio/*"))
-            },
+            onAddCustomTrack = { pickAudioLauncher.launch(arrayOf("audio/*")) },
             onDeleteCustomTrack = { uri ->
                 if (NoisePlayer.mode == "custom:$uri") NoisePlayer.stop()
                 SleepStorage.removeCustomTrack(this, uri)
@@ -151,9 +151,7 @@ class MainActivity : ComponentActivity() {
                 val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
                 exportBackupLauncher.launch("HyperSleep_backup_$stamp.json")
             },
-            onImportBackup = {
-                importBackupLauncher.launch(arrayOf("application/json", "*/*"))
-            }
+            onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "*/*")) }
         )
 
         setContent {
@@ -164,13 +162,13 @@ class MainActivity : ComponentActivity() {
             )
         }
     }
-
     override fun onResume() {
         super.onResume()
         val settings = SleepStorage.loadSettings(this)
-        if (settings.trackingMode == "usage" && UsageSleepAnalyzer.hasPermission(this)) {
+        if (settings.useUsageTracking && UsageSleepAnalyzer.hasPermission(this)) {
             syncUsageInBackground(showToast = false)
-        } else if (settings.trackingMode == "google" && GoogleSleepHelper.hasPermission(this)) {
+        }
+        if (settings.useGoogleTracking && GoogleSleepHelper.hasPermission(this)) {
             val prefs = SleepStorage.prefs(this)
             if (!prefs.getBoolean("google_subscribed", false)) {
                 GoogleSleepHelper.subscribe(this) { runOnUiThread { refreshState() } }
@@ -222,33 +220,46 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { snackbarHostState.showSnackbar(text) }
     }
 
-    private fun selectTrackingMode(mode: String) {
-        val clean = if (mode in listOf("usage", "google", "off")) mode else "usage"
-        val updated = SleepStorage.loadSettings(this).copy(trackingMode = clean)
+    private fun setUsageTracking(enabled: Boolean) {
+        val updated = SleepStorage.loadSettings(this).copy(useUsageTracking = enabled)
         SleepStorage.saveSettings(this, updated)
-        when (clean) {
-            "usage" -> {
-                GoogleSleepHelper.unsubscribe(this)
-                if (UsageSleepAnalyzer.hasPermission(this)) {
-                    syncUsageInBackground(showToast = true)
-                } else {
-                    requestUsagePermission()
-                }
+        if (enabled) {
+            if (UsageSleepAnalyzer.hasPermission(this)) {
+                syncUsageInBackground(showToast = true)
+            } else {
+                requestUsagePermission()
             }
-            "google" -> {
-                if (GoogleSleepHelper.hasPermission(this)) {
-                    GoogleSleepHelper.subscribe(this) { ok ->
-                        runOnUiThread {
-                            refreshState()
-                            showMessage(if (ok) "Google Sleep API активен" else "Ошибка сервисов Google")
-                        }
-                    }
-                } else {
-                    requestGooglePermission()
-                }
-            }
-            else -> GoogleSleepHelper.unsubscribe(this)
         }
+        refreshState()
+    }
+
+    private fun setGoogleTracking(enabled: Boolean) {
+        val updated = SleepStorage.loadSettings(this).copy(useGoogleTracking = enabled)
+        SleepStorage.saveSettings(this, updated)
+        if (enabled) {
+            if (GoogleSleepHelper.hasPermission(this)) {
+                GoogleSleepHelper.subscribe(this) { ok ->
+                    runOnUiThread {
+                        refreshState()
+                        showMessage(if (ok) "Google Sleep API активен" else "Ошибка сервисов Google")
+                    }
+                }
+            } else {
+                requestGooglePermission()
+            }
+        } else {
+            GoogleSleepHelper.unsubscribe(this)
+        }
+        refreshState()
+    }
+
+    private fun disableAllTracking() {
+        val updated = SleepStorage.loadSettings(this).copy(
+            useUsageTracking = false,
+            useGoogleTracking = false
+        )
+        SleepStorage.saveSettings(this, updated)
+        GoogleSleepHelper.unsubscribe(this)
         refreshState()
     }
 
@@ -278,10 +289,32 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun syncNow() {
-        when (SleepStorage.loadSettings(this).trackingMode) {
-            "usage" -> if (UsageSleepAnalyzer.hasPermission(this)) syncUsageInBackground(showToast = true) else requestUsagePermission()
-            "google" -> requestGooglePermission()
-            else -> showMessage("Сначала выбери метод отслеживания")
+        val s = SleepStorage.loadSettings(this)
+        if (!s.useUsageTracking && !s.useGoogleTracking) {
+            showMessage("Включи хотя бы один метод отслеживания")
+            return
+        }
+        if (s.useUsageTracking) {
+            if (UsageSleepAnalyzer.hasPermission(this)) {
+                syncUsageInBackground(showToast = true)
+            } else {
+                requestUsagePermission()
+                return
+            }
+        }
+        if (s.useGoogleTracking) {
+            if (GoogleSleepHelper.hasPermission(this)) {
+                GoogleSleepHelper.subscribe(this) { ok ->
+                    runOnUiThread {
+                        refreshState()
+                        if (!s.useUsageTracking) {
+                            showMessage(if (ok) "Google Sleep API активен" else "Сервисы Google недоступны")
+                        }
+                    }
+                }
+            } else {
+                requestGooglePermission()
+            }
         }
     }
 
