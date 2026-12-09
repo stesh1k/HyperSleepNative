@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.AlarmClock
+import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -76,15 +77,34 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val pickAudioLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (!uris.isNullOrEmpty()) {
+            val added = uris.map { uri ->
+                try {
+                    contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                } catch (_: Exception) {
+                }
+                CustomTrack(uri = uri.toString(), name = resolveTrackName(uri))
+            }
+            SleepStorage.addCustomTracks(this, added)
+            refreshState()
+            showMessage("Добавлено треков: ${added.size}")
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.parseColor("#0A0A0D")
 
-        NoisePlayer.onStateChanged = {
-            runOnUiThread { refreshState() }
-        }
+        NoisePlayer.onStateChanged = { runOnUiThread { refreshState() } }
+        NoisePlayer.onError = { msg -> runOnUiThread { showMessage(msg) } }
         refreshState()
 
         val actions = HyperSleepActions(
@@ -108,7 +128,7 @@ class MainActivity : ComponentActivity() {
             },
             onSetAlarm = { hour, minute -> setSystemAlarm(hour, minute) },
             onToggleNoise = { mode, timerMin ->
-                NoisePlayer.toggleOrStart(mode, timerMin)
+                NoisePlayer.toggleOrStart(this, mode, timerMin)
                 refreshState()
             },
             onChangeNoiseTimer = { timerMin ->
@@ -117,6 +137,14 @@ class MainActivity : ComponentActivity() {
             },
             onChangeNoiseVolume = { percent ->
                 NoisePlayer.updateVolume(percent)
+                refreshState()
+            },
+            onAddCustomTrack = {
+                pickAudioLauncher.launch(arrayOf("audio/*"))
+            },
+            onDeleteCustomTrack = { uri ->
+                if (NoisePlayer.mode == "custom:$uri") NoisePlayer.stop()
+                SleepStorage.removeCustomTrack(this, uri)
                 refreshState()
             },
             onExportBackup = {
@@ -153,6 +181,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         NoisePlayer.onStateChanged = null
+        NoisePlayer.onError = null
         NoisePlayer.stop()
         super.onDestroy()
     }
@@ -169,14 +198,28 @@ class MainActivity : ComponentActivity() {
             noiseMode = NoisePlayer.mode,
             noiseVolume = NoisePlayer.volumePercent,
             noiseStopAtMs = NoisePlayer.stopAtMs,
+            customTracks = SleepStorage.loadCustomTracks(this),
             sessions = SleepStorage.loadSessions(this)
         )
     }
 
-    private fun showMessage(text: String) {
-        lifecycleScope.launch {
-            snackbarHostState.showSnackbar(text)
+    private fun resolveTrackName(uri: Uri): String {
+        var name: String? = null
+        try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx != -1) name = cursor.getString(idx)
+                }
+            }
+        } catch (_: Exception) {
         }
+        val clean = (name ?: uri.lastPathSegment ?: "Аудиотрек").substringBeforeLast('.')
+        return clean.ifBlank { "Аудиотрек" }
+    }
+
+    private fun showMessage(text: String) {
+        lifecycleScope.launch { snackbarHostState.showSnackbar(text) }
     }
 
     private fun selectTrackingMode(mode: String) {
@@ -211,9 +254,7 @@ class MainActivity : ComponentActivity() {
 
     private fun requestUsagePermission() {
         try {
-            startActivity(
-                Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:$packageName"))
-            )
+            startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:$packageName")))
         } catch (_: Exception) {
             try {
                 startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
@@ -237,15 +278,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun syncNow() {
-        val mode = SleepStorage.loadSettings(this).trackingMode
-        when (mode) {
-            "usage" -> {
-                if (UsageSleepAnalyzer.hasPermission(this)) {
-                    syncUsageInBackground(showToast = true)
-                } else {
-                    requestUsagePermission()
-                }
-            }
+        when (SleepStorage.loadSettings(this).trackingMode) {
+            "usage" -> if (UsageSleepAnalyzer.hasPermission(this)) syncUsageInBackground(showToast = true) else requestUsagePermission()
             "google" -> requestGooglePermission()
             else -> showMessage("Сначала выбери метод отслеживания")
         }
@@ -256,9 +290,7 @@ class MainActivity : ComponentActivity() {
             val count = UsageSleepAnalyzer.syncRecentSleep(this)
             runOnUiThread {
                 refreshState()
-                if (showToast) {
-                    showMessage(if (count > 0) "Обновлено записей: $count" else "Новых ночей пока нет")
-                }
+                if (showToast) showMessage(if (count > 0) "Обновлено записей: $count" else "Новых ночей пока нет")
             }
         }
     }
