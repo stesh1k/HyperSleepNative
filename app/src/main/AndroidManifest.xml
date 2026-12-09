@@ -11,11 +11,14 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
 
-    <application
+        <application
         android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="HyperSleep"
         android:supportsRtl="true"
         android:theme="@style/Theme.Material3.Dark.NoActionBar">
+
 
         <receiver
             android:name=".GoogleSleepReceiver"
