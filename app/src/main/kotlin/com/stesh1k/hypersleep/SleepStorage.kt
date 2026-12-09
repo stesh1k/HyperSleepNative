@@ -32,10 +32,16 @@ data class SleepSettings(
     val sleepGoalHours: Float = 8.0f
 )
 
+data class CustomTrack(
+    val uri: String,
+    val name: String
+)
+
 object SleepStorage {
     private const val PREFS_NAME = "hypersleep_prefs"
     private const val KEY_HISTORY = "sleep_history"
     private const val KEY_DELETED = "deleted_spans"
+    private const val KEY_TRACKS = "custom_tracks"
 
     fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -64,8 +70,7 @@ object SleepStorage {
     }
 
     fun loadSessions(context: Context): List<SleepSession> {
-        val list = loadList(prefs(context))
-        return list.map { obj ->
+        return loadList(prefs(context)).map { obj ->
             val segArr = obj.optJSONArray("segments")
             val segs = mutableListOf<SleepSegment>()
             if (segArr != null) {
@@ -82,9 +87,7 @@ object SleepStorage {
             }
             val start = obj.optLong("start")
             val end = obj.optLong("end")
-            if (segs.isEmpty()) {
-                segs.add(SleepSegment("sleep", start, end))
-            }
+            if (segs.isEmpty()) segs.add(SleepSegment("sleep", start, end))
             SleepSession(
                 id = obj.optLong("id", start),
                 start = start,
@@ -189,6 +192,47 @@ object SleepStorage {
         } catch (_: Exception) {
             false
         }
+    }
+
+    fun loadCustomTracks(context: Context): List<CustomTrack> {
+        val raw = prefs(context).getString(KEY_TRACKS, "[]") ?: "[]"
+        return try {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<CustomTrack>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val uri = obj.optString("uri")
+                val name = obj.optString("name")
+                if (uri.isNotBlank() && name.isNotBlank()) list.add(CustomTrack(uri, name))
+            }
+            list
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun addCustomTracks(context: Context, tracks: List<CustomTrack>) {
+        if (tracks.isEmpty()) return
+        val existing = loadCustomTracks(context).toMutableList()
+        for (t in tracks) {
+            if (existing.none { it.uri == t.uri }) existing.add(t)
+        }
+        saveCustomTracks(context, existing)
+    }
+
+    fun removeCustomTrack(context: Context, uri: String) {
+        saveCustomTracks(context, loadCustomTracks(context).filterNot { it.uri == uri })
+    }
+
+    private fun saveCustomTracks(context: Context, tracks: List<CustomTrack>) {
+        val arr = JSONArray()
+        for (t in tracks) {
+            arr.put(JSONObject().apply {
+                put("uri", t.uri)
+                put("name", t.name)
+            })
+        }
+        prefs(context).edit().putString(KEY_TRACKS, arr.toString()).apply()
     }
 
     private fun buildItem(
