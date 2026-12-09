@@ -21,7 +21,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -57,7 +59,9 @@ data class HyperSleepUiState(
     val noiseVolume: Int = 50,
     val noiseStopAtMs: Long = 0L,
     val customTracks: List<CustomTrack> = emptyList(),
-    val sessions: List<SleepSession> = emptyList()
+    val sessions: List<SleepSession> = emptyList(),
+    val partner: PartnerInfo = PartnerInfo(),
+    val isSyncingPartner: Boolean = false
 )
 
 data class HyperSleepActions(
@@ -78,8 +82,11 @@ data class HyperSleepActions(
     val onAddCustomTrack: () -> Unit,
     val onDeleteCustomTrack: (String) -> Unit,
     val onExportBackup: () -> Unit,
-    val onImportBackup: () -> Unit
+    val onImportBackup: () -> Unit,
+    val onSavePartner: (String, String) -> Unit,
+    val onSyncPartner: () -> Unit
 )
+
 @Composable
 fun HyperSleepApp(
     state: HyperSleepUiState,
@@ -203,7 +210,9 @@ fun HyperSleepApp(
                     isReady = !missingPermission,
                     onOpenSettings = { selectedTab = 3 },
                     onToggleManual = actions.onToggleManualSleep,
-                    onSetAlarm = actions.onSetAlarm
+                    onSetAlarm = actions.onSetAlarm,
+                    onSavePartner = actions.onSavePartner,
+                    onSyncPartner = actions.onSyncPartner
                 )
                 1 -> StatsTab(
                     state = state,
@@ -258,6 +267,7 @@ fun HyperSleepApp(
         )
     }
 }
+
 @Composable
 private fun SleepTab(
     state: HyperSleepUiState,
@@ -265,16 +275,39 @@ private fun SleepTab(
     isReady: Boolean,
     onOpenSettings: () -> Unit,
     onToggleManual: () -> Unit,
-    onSetAlarm: (Int, Int) -> Unit
+    onSetAlarm: (Int, Int) -> Unit,
+    onSavePartner: (String, String) -> Unit,
+    onSyncPartner: () -> Unit
 ) {
     val isSleeping = state.manualStartMs > 0L
     val anyEnabled = state.settings.useUsageTracking || state.settings.useGoogleTracking
+    var showPartnerDialog by remember { mutableStateOf(false) }
+
+    if (showPartnerDialog) {
+        PartnerPairDialog(
+            info = state.partner,
+            onDismiss = { showPartnerDialog = false },
+            onSave = { name, code ->
+                onSavePartner(name, code)
+                showPartnerDialog = false
+            }
+        )
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        item {
+            PartnerSleepCard(
+                info = state.partner,
+                isSyncing = state.isSyncingPartner,
+                onOpenPairDialog = { showPartnerDialog = true },
+                onSyncNow = onSyncPartner
+            )
+        }
+
         if (!isReady && anyEnabled) {
             item {
                 Surface(
@@ -475,6 +508,7 @@ private fun SleepTab(
         }
     }
 }
+
 @Composable
 private fun StatsTab(
     state: HyperSleepUiState,
@@ -642,6 +676,7 @@ private fun StatsTab(
         }
     }
 }
+
 @Composable
 private fun SessionCard(session: SleepSession, onDelete: () -> Unit) {
     val totalSpan = (session.end - session.start).coerceAtLeast(1L)
@@ -977,6 +1012,7 @@ private fun SoundsTab(
         }
     }
 }
+
 @Composable
 private fun SettingsTab(
     state: HyperSleepUiState,
@@ -1150,6 +1186,7 @@ private fun SettingsTab(
         }
     }
 }
+
 @Composable
 private fun MethodOptionCard(
     title: String,
@@ -1407,6 +1444,184 @@ private fun HelpPermissionDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Закрыть", color = TextMuted)
+            }
+        }
+    )
+}
+
+@Composable
+private fun PartnerSleepCard(
+    info: PartnerInfo,
+    isSyncing: Boolean,
+    onOpenPairDialog: () -> Unit,
+    onSyncNow: () -> Unit
+) {
+    val clipboard = LocalClipboardManager.current
+    val hasPartner = info.partnerCode.isNotBlank()
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = CardDark,
+        border = BorderStroke(1.dp, if (info.isSleeping) GreenOk.copy(alpha = 0.45f) else BorderDark)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Rounded.Favorite, contentDescription = null, tint = AccentPurple, modifier = Modifier.size(18.dp))
+                    Text("Сон партнёра", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                }
+                Surface(
+                    onClick = { clipboard.setText(AnnotatedString(info.myCode)) },
+                    shape = RoundedCornerShape(8.dp),
+                    color = CardDark2,
+                    border = BorderStroke(1.dp, BorderDark)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text("Мой код: ${info.myCode}", fontSize = 11.sp, color = Color(0xFFD8D3FF))
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Копировать", tint = TextMuted, modifier = Modifier.size(12.dp))
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            if (!hasPartner) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Введи код партнёра, чтобы видеть его сон здесь и на виджете.",
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        color = TextMuted,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Button(
+                        onClick = onOpenPairDialog,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = AccentPurple),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text("Связать", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    }
+                }
+            } else {
+                val pName = info.partnerName.ifBlank { info.partnerCode }
+                val statusLine = when {
+                    info.isSleeping -> {
+                        if (info.sleepStartMs > 0L) "Сейчас спит (с ${formatTimeMs(info.sleepStartMs)})"
+                        else "Сейчас спит"
+                    }
+                    info.lastDurationMs > 0L -> {
+                        val q = if (info.lastQuality.isNotBlank()) " • ${info.lastQuality}" else ""
+                        "Последний сон: ${formatDurationMs(info.lastDurationMs)}$q"
+                    }
+                    else -> "Ожидание данных от партнёра"
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(if (info.isSleeping) GreenOk else AccentPurple)
+                            )
+                            Text(pName, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                        }
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = statusLine,
+                            fontSize = 12.sp,
+                            color = if (info.isSleeping) GreenOk else TextMuted
+                        )
+                    }
+                    Row {
+                        IconButton(onClick = onSyncNow, enabled = !isSyncing, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "Обновить", tint = TextPrimary, modifier = Modifier.size(18.dp))
+                        }
+                        IconButton(onClick = onOpenPairDialog, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Rounded.Edit, contentDescription = "Изменить", tint = TextMuted, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PartnerPairDialog(
+    info: PartnerInfo,
+    onDismiss: () -> Unit,
+    onSave: (String, String) -> Unit
+) {
+    var name by remember { mutableStateOf(info.myName) }
+    var code by remember { mutableStateOf(info.partnerCode) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF121217),
+        title = { Text("Связка с партнёром", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Твой код: ${info.myCode}", fontSize = 12.sp, color = AccentPurple, fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    label = { Text("Твоё имя") },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary,
+                        focusedBorderColor = AccentPurple,
+                        unfocusedBorderColor = BorderDark
+                    )
+                )
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = { code = it.uppercase() },
+                    singleLine = true,
+                    label = { Text("Код партнёра (напр. HS-1234)") },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary,
+                        focusedBorderColor = AccentPurple,
+                        unfocusedBorderColor = BorderDark
+                    )
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(name, code) },
+                colors = ButtonDefaults.buttonColors(containerColor = AccentPurple)
+            ) {
+                Text("Сохранить", color = Color.White)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Отмена", color = TextMuted)
             }
         }
     )
