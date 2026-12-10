@@ -54,6 +54,7 @@ data class HyperSleepUiState(
     val googleGranted: Boolean = false,
     val googleSubscribed: Boolean = false,
     val googleLastPing: Long = 0L,
+    val batteryUnrestricted: Boolean = true,
     val manualStartMs: Long = 0L,
     val noiseMode: String = "off",
     val noiseVolume: Int = 50,
@@ -73,6 +74,8 @@ data class HyperSleepActions(
     val onDisableAllTracking: () -> Unit,
     val onRequestUsagePermission: () -> Unit,
     val onRequestGooglePermission: () -> Unit,
+    val onOpenAppDetails: () -> Unit,
+    val onRequestBatteryUnrestricted: () -> Unit,
     val onSyncNow: () -> Unit,
     val onToggleManualSleep: () -> Unit,
     val onUpdateSettings: (SleepSettings) -> Unit,
@@ -250,6 +253,7 @@ fun HyperSleepApp(
                     onToggleUsage = actions.onToggleUsageTracking,
                     onToggleGoogle = actions.onToggleGoogleTracking,
                     onDisableAll = actions.onDisableAllTracking,
+                    onRequestBatteryUnrestricted = actions.onRequestBatteryUnrestricted,
                     onSyncNow = actions.onSyncNow,
                     onOpenHelp = { showHelpDialog = true },
                     onUpdateSettings = actions.onUpdateSettings,
@@ -273,6 +277,10 @@ fun HyperSleepApp(
     if (showHelpDialog) {
         HelpPermissionDialog(
             onDismiss = { showHelpDialog = false },
+            onOpenAppDetails = {
+                showHelpDialog = false
+                actions.onOpenAppDetails()
+            },
             onOpenSystemSettings = {
                 showHelpDialog = false
                 actions.onRequestUsagePermission()
@@ -1180,6 +1188,7 @@ private fun SettingsTab(
     onToggleUsage: (Boolean) -> Unit,
     onToggleGoogle: (Boolean) -> Unit,
     onDisableAll: () -> Unit,
+    onRequestBatteryUnrestricted: () -> Unit,
     onSyncNow: () -> Unit,
     onOpenHelp: () -> Unit,
     onUpdateSettings: (SleepSettings) -> Unit,
@@ -1266,6 +1275,27 @@ private fun SettingsTab(
                                 color = if (!anyEnabled) Color(0xFFFCA5A5) else TextMuted
                             )
                         }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = onRequestBatteryUnrestricted,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(11.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (state.batteryUnrestricted) GreenOk.copy(alpha = 0.4f) else AccentPurple.copy(alpha = 0.6f)
+                        )
+                    ) {
+                        Text(
+                            text = if (state.batteryUnrestricted) {
+                                "Работа в фоне: Разрешена"
+                            } else {
+                                "Разрешить работу в фоне (всплывающее окно)"
+                            },
+                            fontSize = 12.sp,
+                            color = if (state.batteryUnrestricted) GreenOk else Color(0xFFD8D3FF)
+                        )
                     }
                 }
             }
@@ -1564,18 +1594,17 @@ private fun ManualSleepDialog(
 @Composable
 private fun HelpPermissionDialog(
     onDismiss: () -> Unit,
+    onOpenAppDetails: () -> Unit,
     onOpenSystemSettings: () -> Unit
 ) {
     val steps = listOf(
-        "Нажми «Открыть настройки доступа» и попробуй включить тумблер — появится окно «Доступ запрещён». Закрой его.",
-        "Зажми иконку HyperSleep на рабочем столе и выбери «О приложении».",
-        "В HyperOS пролистай в самый низ и включи «Разрешить запрещенные настройки» (на чистом Android — нажми три точки ⋮ сверху ➔ «Разрешить доступ к настройкам с ограниченным доступом»).",
-        "Вернись в HyperSleep и включи «Разрешить доступ к статистике использования»."
+        "Нажми кнопку «1. Открыть «О приложении»» ниже. В HyperOS пролистай в самый низ и включи «Разрешить запрещенные настройки» (на чистом Android: три точки ⋮ сверху ➔ «Разрешить доступ к настройкам с ограниченным доступом»). Там же можно включить «Автозапуск».",
+        "Вернись назад, нажми «2. Выдать доступ к статистике» и включи тумблер напротив HyperSleep."
     )
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Color(0xFF121217),
-        title = { Text("Как включить доступ в Android 13+", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+        title = { Text("Разблокировка в Android 13+", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 steps.forEachIndexed { idx, stepText ->
@@ -1592,17 +1621,26 @@ private fun HelpPermissionDialog(
                         Text(stepText, fontSize = 12.sp, lineHeight = 16.sp, color = TextPrimary, modifier = Modifier.weight(1f))
                     }
                 }
+                Spacer(Modifier.height(4.dp))
+                OutlinedButton(
+                    onClick = onOpenAppDetails,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, AccentPurple)
+                ) {
+                    Text("1. Открыть «О приложении»", color = Color(0xFFD8D3FF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Button(
+                    onClick = onOpenSystemSettings,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentPurple)
+                ) {
+                    Text("2. Выдать доступ к статистике", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
         },
         confirmButton = {
-            Button(
-                onClick = onOpenSystemSettings,
-                colors = ButtonDefaults.buttonColors(containerColor = AccentPurple)
-            ) {
-                Text("Открыть настройки доступа", color = Color.White)
-            }
-        },
-        dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Закрыть", color = TextMuted)
             }

@@ -1,12 +1,14 @@
 package com.stesh1k.hypersleep
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.AlarmClock
 import android.provider.OpenableColumns
 import android.provider.Settings
@@ -33,14 +35,18 @@ class MainActivity : ComponentActivity() {
     private var uiState by mutableStateOf(HyperSleepUiState())
     private val snackbarHostState = SnackbarHostState()
     private var partnerPollJob: Job? = null
+    private var onboardingStep = 0
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
             NoisePlayer.refreshNotification(this)
-        } else {
+        } else if (onboardingStep == 0) {
             showMessage("Разреши уведомления в настройках, чтобы управлять плеером из шторки")
+        }
+        if (onboardingStep == 1) {
+            continueOnboarding(2)
         }
     }
 
@@ -51,12 +57,19 @@ class MainActivity : ComponentActivity() {
             GoogleSleepHelper.subscribe(this) { ok ->
                 runOnUiThread {
                     refreshState()
-                    showMessage(if (ok) "Google Sleep API подключён" else "Сервисы Google недоступны")
+                    if (onboardingStep == 0) {
+                        showMessage(if (ok) "Google Sleep API подключён" else "Сервисы Google недоступны")
+                    }
                 }
             }
         } else {
             refreshState()
-            showMessage("Доступ не выдан — можно включить в настройках")
+            if (onboardingStep == 0) {
+                showMessage("Доступ не выдан — можно включить в настройках")
+            }
+        }
+        if (onboardingStep == 2) {
+            continueOnboarding(3)
         }
     }
 
@@ -130,6 +143,8 @@ class MainActivity : ComponentActivity() {
             onDisableAllTracking = { disableAllTracking() },
             onRequestUsagePermission = { requestUsagePermission() },
             onRequestGooglePermission = { requestGooglePermission() },
+            onOpenAppDetails = { openAppDetailsSettings() },
+            onRequestBatteryUnrestricted = { requestIgnoreBatteryOptimizationsPopup() },
             onSyncNow = { syncNow() },
             onToggleManualSleep = { toggleManualSleep() },
             onUpdateSettings = { updated ->
@@ -207,6 +222,8 @@ class MainActivity : ComponentActivity() {
                 actions = actions
             )
         }
+
+        startInitialPermissionsFlow()
     }
 
     override fun onResume() {
@@ -238,6 +255,73 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    private fun startInitialPermissionsFlow() {
+        val prefs = SleepStorage.prefs(this)
+        if (prefs.getBoolean("initial_permissions_asked", false)) return
+        prefs.edit().putBoolean("initial_permissions_asked", true).apply()
+        continueOnboarding(1)
+    }
+
+    private fun continueOnboarding(step: Int) {
+        if (step <= 1) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                onboardingStep = 1
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                return
+            }
+        }
+        if (step <= 2) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !GoogleSleepHelper.hasPermission(this)) {
+                onboardingStep = 2
+                activityRecPermissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                return
+            } else if (GoogleSleepHelper.hasPermission(this)) {
+                GoogleSleepHelper.subscribe(this) { runOnUiThread { refreshState() } }
+            }
+        }
+        onboardingStep = 0
+        requestIgnoreBatteryOptimizationsPopup()
+    }
+
+    private fun isBatteryOptimizationIgnored(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+            pm?.isIgnoringBatteryOptimizations(packageName) == true
+        } else {
+            true
+        }
+    }
+
+    private fun requestIgnoreBatteryOptimizationsPopup() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !isBatteryOptimizationIgnored()) {
+            try {
+                val intent = Intent(
+                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:$packageName")
+                )
+                startActivity(intent)
+            } catch (_: Exception) {
+                openAppDetailsSettings()
+            }
+        } else {
+            showMessage("Фоновая работа уже разрешена")
+        }
+    }
+
+    private fun openAppDetailsSettings() {
+        try {
+            val intent = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:$packageName")
+            )
+            startActivity(intent)
+        } catch (_: Exception) {
+            showMessage("Открой «О приложении» в настройках телефона")
+        }
+    }
+
     private fun startPartnerPolling() {
         partnerPollJob?.cancel()
         partnerPollJob = lifecycleScope.launch {
@@ -256,6 +340,7 @@ class MainActivity : ComponentActivity() {
             googleGranted = GoogleSleepHelper.hasPermission(this),
             googleSubscribed = prefs.getBoolean("google_subscribed", false),
             googleLastPing = prefs.getLong("google_last_ping", 0L),
+            batteryUnrestricted = isBatteryOptimizationIgnored(),
             manualStartMs = prefs.getLong("manual_sleep_start", 0L),
             noiseMode = NoisePlayer.mode,
             noiseVolume = NoisePlayer.volumePercent,
