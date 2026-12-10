@@ -24,6 +24,10 @@ data class PartnerInfo(
 object PartnerSync {
     private const val WORKER_URL = "https://hypersleep-sync.krakenantolic.workers.dev"
 
+    @Volatile
+    var lastError: String = ""
+        private set
+
     fun getOrCreateMyCode(context: Context): String {
         val p = SleepStorage.prefs(context)
         var code = p.getString("my_pair_code", "") ?: ""
@@ -71,11 +75,17 @@ object PartnerSync {
             .remove("partner_updated_at")
             .apply()
     }
+
+    fun syncBothBlocking(context: Context): Boolean {
+        val appCtx = context.applicationContext
+        val pushErr = pushMyStatusSync(appCtx)
+        return fetchPartnerStatusSync(appCtx, pushErr)
+    }
+
     fun syncBoth(context: Context, onComplete: ((Boolean) -> Unit)? = null) {
         val appCtx = context.applicationContext
         thread(isDaemon = true) {
-            pushMyStatusSync(appCtx)
-            val ok = fetchPartnerStatusSync(appCtx)
+            val ok = syncBothBlocking(appCtx)
             onComplete?.invoke(ok)
         }
     }
@@ -85,8 +95,8 @@ object PartnerSync {
         thread(isDaemon = true) { pushMyStatusSync(appCtx) }
     }
 
-    private fun pushMyStatusSync(context: Context) {
-        try {
+    private fun pushMyStatusSync(context: Context): String {
+        return try {
             val p = SleepStorage.prefs(context)
             val myCode = getOrCreateMyCode(context)
             val myName = p.getString("my_pair_name", "Я") ?: "Я"
@@ -112,16 +122,25 @@ object PartnerSync {
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
             conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-            conn.responseCode
+            val code = conn.responseCode
             conn.disconnect()
+            when {
+                code in 200..299 -> ""
+                code >= 500 -> "Ошибка сервера ($code) — проверь привязку SLEEP_KV"
+                else -> "Ошибка отправки ($code)"
+            }
         } catch (_: Exception) {
+            "Нет связи с сервером — проверь интернет или VPN"
         }
     }
 
-    private fun fetchPartnerStatusSync(context: Context): Boolean {
+    private fun fetchPartnerStatusSync(context: Context, pushError: String): Boolean {
         val p = SleepStorage.prefs(context)
         val partnerCode = (p.getString("partner_pair_code", "") ?: "").trim()
-        if (partnerCode.isBlank()) return false
+        if (partnerCode.isBlank()) {
+            lastError = ""
+            return false
+        }
 
         return try {
             val encoded = URLEncoder.encode(partnerCode, "UTF-8")
@@ -130,7 +149,8 @@ object PartnerSync {
                 connectTimeout = 8000
                 readTimeout = 8000
             }
-            if (conn.responseCode == 200) {
+            val code = conn.responseCode
+            if (code == 200) {
                 val raw = conn.inputStream.bufferedReader(Charsets.UTF_8).readText()
                 conn.disconnect()
                 val obj = JSONObject(raw)
@@ -143,12 +163,20 @@ object PartnerSync {
                     .putLong("partner_last_end", obj.optLong("lastEndMs", 0L))
                     .putLong("partner_updated_at", obj.optLong("updatedAt", System.currentTimeMillis()))
                     .apply()
+                lastError = ""
                 true
             } else {
                 conn.disconnect()
+                lastError = when {
+                    code == 404 -> "Код $partnerCode не найден — партнёр ещё не отправил данные (проверь VPN у партнёра)"
+                    code >= 500 -> "Ошибка сервера ($code) — проверь привязку SLEEP_KV"
+                    pushError.isNotBlank() -> pushError
+                    else -> "Ошибка сервера ($code)"
+                }
                 false
             }
         } catch (_: Exception) {
+            lastError = pushError.ifBlank { "Нет связи с сервером — проверь интернет или VPN" }
             false
         }
     }

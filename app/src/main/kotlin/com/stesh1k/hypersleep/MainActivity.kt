@@ -19,6 +19,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -29,6 +32,7 @@ class MainActivity : ComponentActivity() {
 
     private var uiState by mutableStateOf(HyperSleepUiState())
     private val snackbarHostState = SnackbarHostState()
+    private var partnerPollJob: Job? = null
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -115,6 +119,7 @@ class MainActivity : ComponentActivity() {
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.parseColor("#0A0A0D")
 
+        PartnerSyncReceiver.scheduleNext(this)
         NoisePlayer.onStateChanged = { runOnUiThread { refreshState() } }
         NoisePlayer.onError = { msg -> runOnUiThread { showMessage(msg) } }
         refreshState()
@@ -206,6 +211,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        PartnerSyncReceiver.scheduleNext(this)
         val settings = SleepStorage.loadSettings(this)
         if (settings.useUsageTracking && UsageSleepAnalyzer.hasPermission(this)) {
             syncUsageInBackground(showToast = false)
@@ -217,13 +223,29 @@ class MainActivity : ComponentActivity() {
             }
         }
         refreshState()
-        syncPartnerInBackground(showToast = false)
+        startPartnerPolling()
+    }
+
+    override fun onPause() {
+        partnerPollJob?.cancel()
+        partnerPollJob = null
+        super.onPause()
     }
 
     override fun onDestroy() {
         NoisePlayer.onStateChanged = null
         NoisePlayer.onError = null
         super.onDestroy()
+    }
+
+    private fun startPartnerPolling() {
+        partnerPollJob?.cancel()
+        partnerPollJob = lifecycleScope.launch {
+            while (isActive) {
+                syncPartnerInBackground(showToast = false)
+                delay(15_000L)
+            }
+        }
     }
 
     private fun refreshState() {
@@ -265,7 +287,8 @@ class MainActivity : ComponentActivity() {
                 if (showToast) {
                     val hasPartner = PartnerSync.loadInfo(this).partnerCode.isNotBlank()
                     if (hasPartner) {
-                        showMessage(if (ok) "Данные партнёра обновлены" else "Партнёр ещё не отправлял данные")
+                        val msg = if (ok) "Данные партнёра обновлены" else PartnerSync.lastError.ifBlank { "Партнёр ещё не отправлял данные" }
+                        showMessage(msg)
                     }
                 }
             }

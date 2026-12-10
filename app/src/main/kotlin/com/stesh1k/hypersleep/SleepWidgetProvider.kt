@@ -10,6 +10,7 @@ import android.widget.RemoteViews
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.concurrent.thread
 
 class SleepWidgetProvider : AppWidgetProvider() {
 
@@ -18,10 +19,28 @@ class SleepWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        updateAllWidgets(context)
-        PartnerSync.syncBoth(context) {
-            updateAllWidgets(context)
+        val appCtx = context.applicationContext
+        updateAllWidgets(appCtx)
+        PartnerSyncReceiver.scheduleNext(appCtx)
+
+        val pendingResult = goAsync()
+        thread(isDaemon = true) {
+            try {
+                PartnerSync.syncBothBlocking(appCtx)
+                updateAllWidgets(appCtx)
+            } catch (_: Exception) {
+            } finally {
+                try {
+                    pendingResult.finish()
+                } catch (_: Exception) {
+                }
+            }
         }
+    }
+
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        PartnerSyncReceiver.scheduleNext(context.applicationContext)
     }
 
     companion object {
@@ -61,6 +80,7 @@ class SleepWidgetProvider : AppWidgetProvider() {
                     val dur = formatDur(info.lastDurationMs)
                     if (info.lastQuality.isNotBlank()) "$dur • ${info.lastQuality}" else dur
                 }
+                info.updatedAt > 0L -> "Онлайн • сна пока нет"
                 else -> "Ожидание данных"
             }
 

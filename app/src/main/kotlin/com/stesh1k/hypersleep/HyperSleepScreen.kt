@@ -1682,6 +1682,7 @@ private fun PartnerSleepCard(
                 }
             } else {
                 val pName = info.partnerName.ifBlank { info.partnerCode }
+                val updSuffix = if (info.updatedAt > 0L) " • обн. ${formatTimeMs(info.updatedAt)}" else ""
                 val statusLine = when {
                     info.isSleeping -> {
                         if (info.sleepStartMs > 0L) "Сейчас спит (с ${formatTimeMs(info.sleepStartMs)})"
@@ -1689,8 +1690,9 @@ private fun PartnerSleepCard(
                     }
                     info.lastDurationMs > 0L -> {
                         val q = if (info.lastQuality.isNotBlank()) " • ${info.lastQuality}" else ""
-                        "Последний сон: ${formatDurationMs(info.lastDurationMs)}$q"
+                        "Последний сон: ${formatDurationMs(info.lastDurationMs)}$q$updSuffix"
                     }
+                    info.updatedAt > 0L -> "На связи • сна пока нет$updSuffix"
                     else -> "Ожидание данных от партнёра"
                 }
 
