@@ -30,6 +30,16 @@
         </receiver>
 
         <receiver
+            android:name=".PartnerSyncReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="com.stesh1k.hypersleep.ACTION_BACKGROUND_SYNC" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
             android:name=".SleepWidgetProvider"
             android:exported="true"
             android:label="HyperSleep — Сон пары">
