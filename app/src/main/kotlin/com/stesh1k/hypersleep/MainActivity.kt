@@ -156,6 +156,26 @@ class MainActivity : ComponentActivity() {
                 NoisePlayer.updateVolume(percent)
                 refreshState()
             },
+            onSeekNoise = { posMs ->
+                NoisePlayer.seekTo(posMs)
+                refreshState()
+            },
+            onSeekNoiseBy = { deltaMs ->
+                NoisePlayer.seekBy(deltaMs)
+                refreshState()
+            },
+            onTogglePauseNoise = {
+                NoisePlayer.togglePause()
+                refreshState()
+            },
+            onSkipNextNoise = {
+                NoisePlayer.skipNext()
+                refreshState()
+            },
+            onSkipPrevNoise = {
+                NoisePlayer.skipPrevious()
+                refreshState()
+            },
             onAddCustomTrack = { pickAudioLauncher.launch(arrayOf("audio/*")) },
             onDeleteCustomTrack = { uri ->
                 if (NoisePlayer.mode == "custom:$uri") NoisePlayer.stop()
@@ -183,6 +203,7 @@ class MainActivity : ComponentActivity() {
             )
         }
     }
+
     override fun onResume() {
         super.onResume()
         val settings = SleepStorage.loadSettings(this)
@@ -217,6 +238,9 @@ class MainActivity : ComponentActivity() {
             noiseMode = NoisePlayer.mode,
             noiseVolume = NoisePlayer.volumePercent,
             noiseStopAtMs = NoisePlayer.stopAtMs,
+            noisePositionMs = NoisePlayer.currentPositionMs,
+            noiseDurationMs = NoisePlayer.durationMs,
+            noisePaused = NoisePlayer.isPaused,
             customTracks = SleepStorage.loadCustomTracks(this),
             sessions = SleepStorage.loadSessions(this),
             partner = PartnerSync.loadInfo(this)

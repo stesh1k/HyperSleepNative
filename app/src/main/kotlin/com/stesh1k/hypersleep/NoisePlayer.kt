@@ -26,6 +26,8 @@ object NoisePlayer {
     private const val CHANNEL_ID = "hypersleep_playback"
     private const val NOTIF_ID = 7071
     private const val ACTION_STOP = "com.stesh1k.hypersleep.ACTION_STOP_NOISE"
+    private const val ACTION_PREV = "com.stesh1k.hypersleep.ACTION_PREV_NOISE"
+    private const val ACTION_NEXT = "com.stesh1k.hypersleep.ACTION_NEXT_NOISE"
 
     @Volatile
     var mode: String = "off"
@@ -37,6 +39,18 @@ object NoisePlayer {
 
     @Volatile
     var stopAtMs: Long = 0L
+        private set
+
+    @Volatile
+    var currentPositionMs: Int = 0
+        private set
+
+    @Volatile
+    var durationMs: Int = 0
+        private set
+
+    @Volatile
+    var isPaused: Boolean = false
         private set
 
     var onStateChanged: (() -> Unit)? = null
@@ -56,10 +70,12 @@ object NoisePlayer {
         }
     }
 
-    private val stopActionReceiver = object : BroadcastReceiver() {
+    private val controlActionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == ACTION_STOP) {
-                stop()
+            when (intent.action) {
+                ACTION_STOP -> stop()
+                ACTION_PREV -> skipPrevious()
+                ACTION_NEXT -> skipNext()
             }
         }
     }
@@ -84,6 +100,79 @@ object NoisePlayer {
         } else {
             startNoiseStream(targetMode)
         }
+        if (mode != "off") {
+            showNotification(ctx)
+        }
+        onStateChanged?.invoke()
+    }
+
+    fun seekTo(positionMs: Int) {
+        val mp = mediaPlayer ?: return
+        if (!mode.startsWith("custom:")) return
+        try {
+            val dur = durationMs.takeIf { it > 0 } ?: mp.duration.coerceAtLeast(0)
+            val target = positionMs.coerceIn(0, dur)
+            mp.seekTo(target)
+            currentPositionMs = target
+            onStateChanged?.invoke()
+        } catch (_: Exception) {
+        }
+    }
+
+    fun seekBy(deltaMs: Int) {
+        seekTo(currentPositionMs + deltaMs)
+    }
+
+    fun togglePause() {
+        val mp = mediaPlayer ?: return
+        if (!mode.startsWith("custom:")) return
+        try {
+            if (mp.isPlaying) {
+                mp.pause()
+                isPaused = true
+            } else {
+                mp.start()
+                isPaused = false
+            }
+            appContext?.let { showNotification(it) }
+            onStateChanged?.invoke()
+        } catch (_: Exception) {
+        }
+    }
+
+    fun skipNext() {
+        val ctx = appContext ?: return
+        if (!mode.startsWith("custom:")) return
+        val tracks = SleepStorage.loadCustomTracks(ctx)
+        if (tracks.isEmpty()) return
+        val currentUri = mode.removePrefix("custom:")
+        val idx = tracks.indexOfFirst { it.uri == currentUri }
+        val nextIdx = if (idx == -1) 0 else (idx + 1) % tracks.size
+        playCustomKeepingTimer(ctx, tracks[nextIdx].uri)
+    }
+
+    fun skipPrevious() {
+        val ctx = appContext ?: return
+        if (!mode.startsWith("custom:")) return
+        if (currentPositionMs > 3000) {
+            seekTo(0)
+            return
+        }
+        val tracks = SleepStorage.loadCustomTracks(ctx)
+        if (tracks.isEmpty()) return
+        val currentUri = mode.removePrefix("custom:")
+        val idx = tracks.indexOfFirst { it.uri == currentUri }
+        val prevIdx = if (idx <= 0) tracks.lastIndex else idx - 1
+        playCustomKeepingTimer(ctx, tracks[prevIdx].uri)
+    }
+
+    private fun playCustomKeepingTimer(ctx: Context, uriStr: String) {
+        val savedStopAt = stopAtMs
+        stopInternal(notify = false)
+        stopAtMs = savedStopAt
+        registerReceivers(ctx)
+        val targetMode = "custom:$uriStr"
+        startCustomAudio(ctx, targetMode, uriStr)
         if (mode != "off") {
             showNotification(ctx)
         }
@@ -119,9 +208,13 @@ object NoisePlayer {
     fun stop() {
         stopInternal(notify = true)
     }
+
     private fun stopInternal(notify: Boolean) {
         mode = "off"
         stopAtMs = 0L
+        currentPositionMs = 0
+        durationMs = 0
+        isPaused = false
         noiseThread = null
         val mp = mediaPlayer
         mediaPlayer = null
@@ -149,10 +242,15 @@ object NoisePlayer {
                 IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
                 ContextCompat.RECEIVER_EXPORTED
             )
+            val filter = IntentFilter().apply {
+                addAction(ACTION_STOP)
+                addAction(ACTION_PREV)
+                addAction(ACTION_NEXT)
+            }
             ContextCompat.registerReceiver(
                 ctx,
-                stopActionReceiver,
-                IntentFilter(ACTION_STOP),
+                controlActionReceiver,
+                filter,
                 ContextCompat.RECEIVER_NOT_EXPORTED
             )
             receiversRegistered = true
@@ -167,7 +265,7 @@ object NoisePlayer {
         } catch (_: Exception) {
         }
         try {
-            ctx.unregisterReceiver(stopActionReceiver)
+            ctx.unregisterReceiver(controlActionReceiver)
         } catch (_: Exception) {
         }
         receiversRegistered = false
@@ -193,20 +291,23 @@ object NoisePlayer {
             nm.createNotificationChannel(channel)
         }
 
+        val isCustom = mode.startsWith("custom:")
         val title = when {
             mode == "white" -> "Белый шум"
             mode == "pink" -> "Розовый шум"
-            mode.startsWith("custom:") -> {
+            isCustom -> {
                 val uriStr = mode.removePrefix("custom:")
                 SleepStorage.loadCustomTracks(ctx).find { it.uri == uriStr }?.name ?: "Моя музыка"
             }
             else -> "HyperSleep"
         }
-        val subtitle = if (stopAtMs > System.currentTimeMillis()) {
-            val mins = ((stopAtMs - System.currentTimeMillis() + 59_999L) / 60_000L).toInt()
-            "Автовыключение через $mins мин"
-        } else {
-            "Играет • нажми «Выключить» для остановки"
+        val subtitle = when {
+            isPaused -> "На паузе"
+            stopAtMs > System.currentTimeMillis() -> {
+                val mins = ((stopAtMs - System.currentTimeMillis() + 59_999L) / 60_000L).toInt()
+                "Автовыключение через $mins мин"
+            }
+            else -> "Играет • нажми «Выключить» для остановки"
         }
 
         val openIntent = Intent(ctx, MainActivity::class.java).apply {
@@ -219,14 +320,12 @@ object NoisePlayer {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val stopIntent = Intent(ACTION_STOP).setPackage(ctx.packageName)
         val stopPi = PendingIntent.getBroadcast(
             ctx,
             7073,
-            stopIntent,
+            Intent(ACTION_STOP).setPackage(ctx.packageName),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-
         val stopAction = Notification.Action.Builder(
             Icon.createWithResource(ctx, android.R.drawable.ic_media_pause),
             "Выключить",
@@ -240,17 +339,47 @@ object NoisePlayer {
             Notification.Builder(ctx)
         }
 
-        val notification = builder
+        builder
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(title)
             .setContentText(subtitle)
             .setContentIntent(openPi)
-            .addAction(stopAction)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .build()
 
-        nm.notify(NOTIF_ID, notification)
+        if (isCustom) {
+            val prevPi = PendingIntent.getBroadcast(
+                ctx,
+                7074,
+                Intent(ACTION_PREV).setPackage(ctx.packageName),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val nextPi = PendingIntent.getBroadcast(
+                ctx,
+                7075,
+                Intent(ACTION_NEXT).setPackage(ctx.packageName),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(
+                Notification.Action.Builder(
+                    Icon.createWithResource(ctx, android.R.drawable.ic_media_previous),
+                    "Назад",
+                    prevPi
+                ).build()
+            )
+            builder.addAction(stopAction)
+            builder.addAction(
+                Notification.Action.Builder(
+                    Icon.createWithResource(ctx, android.R.drawable.ic_media_next),
+                    "Далее",
+                    nextPi
+                ).build()
+            )
+        } else {
+            builder.addAction(stopAction)
+        }
+
+        nm.notify(NOTIF_ID, builder.build())
     }
 
     private fun cancelNotification(ctx: Context) {
@@ -268,14 +397,33 @@ object NoisePlayer {
                         .build()
                 )
                 setDataSource(context, Uri.parse(uriStr))
-                isLooping = true
+                isLooping = false
                 val vol = (volumePercent / 100f).coerceIn(0f, 1f)
                 setVolume(vol, vol)
                 prepare()
                 start()
             }
+            mp.setOnCompletionListener {
+                if (mode != activeMode) return@setOnCompletionListener
+                val tracks = SleepStorage.loadCustomTracks(context)
+                if (tracks.size > 1) {
+                    skipNext()
+                } else {
+                    try {
+                        it.seekTo(0)
+                        currentPositionMs = 0
+                        it.start()
+                        onStateChanged?.invoke()
+                    } catch (_: Exception) {
+                    }
+                }
+            }
             mediaPlayer = mp
             mode = activeMode
+            isPaused = false
+            currentPositionMs = 0
+            durationMs = mp.duration.coerceAtLeast(0)
+
             noiseThread = thread(isDaemon = true) {
                 while (mode == activeMode) {
                     val stopAt = stopAtMs
@@ -284,7 +432,17 @@ object NoisePlayer {
                         break
                     }
                     try {
-                        Thread.sleep(1000L)
+                        val player = mediaPlayer
+                        if (player != null && !isPaused) {
+                            currentPositionMs = player.currentPosition.coerceAtLeast(0)
+                            val d = player.duration
+                            if (d > 0) durationMs = d
+                            onStateChanged?.invoke()
+                        }
+                    } catch (_: Exception) {
+                    }
+                    try {
+                        Thread.sleep(500L)
                     } catch (_: InterruptedException) {
                         break
                     }
@@ -298,6 +456,9 @@ object NoisePlayer {
 
     private fun startNoiseStream(activeMode: String) {
         mode = activeMode
+        isPaused = false
+        currentPositionMs = 0
+        durationMs = 0
         val sampleRate = 22050
         val minBuf = AudioTrack.getMinBufferSize(
             sampleRate,

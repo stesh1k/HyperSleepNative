@@ -58,6 +58,9 @@ data class HyperSleepUiState(
     val noiseMode: String = "off",
     val noiseVolume: Int = 50,
     val noiseStopAtMs: Long = 0L,
+    val noisePositionMs: Int = 0,
+    val noiseDurationMs: Int = 0,
+    val noisePaused: Boolean = false,
     val customTracks: List<CustomTrack> = emptyList(),
     val sessions: List<SleepSession> = emptyList(),
     val partner: PartnerInfo = PartnerInfo(),
@@ -79,6 +82,11 @@ data class HyperSleepActions(
     val onToggleNoise: (String, Int) -> Unit,
     val onChangeNoiseTimer: (Int) -> Unit,
     val onChangeNoiseVolume: (Int) -> Unit,
+    val onSeekNoise: (Int) -> Unit,
+    val onSeekNoiseBy: (Int) -> Unit,
+    val onTogglePauseNoise: () -> Unit,
+    val onSkipNextNoise: () -> Unit,
+    val onSkipPrevNoise: () -> Unit,
     val onAddCustomTrack: () -> Unit,
     val onDeleteCustomTrack: (String) -> Unit,
     val onExportBackup: () -> Unit,
@@ -229,6 +237,11 @@ fun HyperSleepApp(
                     onToggleNoise = actions.onToggleNoise,
                     onChangeTimer = actions.onChangeNoiseTimer,
                     onChangeVolume = actions.onChangeNoiseVolume,
+                    onSeekNoise = actions.onSeekNoise,
+                    onSeekNoiseBy = actions.onSeekNoiseBy,
+                    onTogglePauseNoise = actions.onTogglePauseNoise,
+                    onSkipNextNoise = actions.onSkipNextNoise,
+                    onSkipPrevNoise = actions.onSkipPrevNoise,
                     onAddCustomTrack = actions.onAddCustomTrack,
                     onDeleteCustomTrack = actions.onDeleteCustomTrack
                 )
@@ -803,19 +816,31 @@ private fun SoundsTab(
     onToggleNoise: (String, Int) -> Unit,
     onChangeTimer: (Int) -> Unit,
     onChangeVolume: (Int) -> Unit,
+    onSeekNoise: (Int) -> Unit,
+    onSeekNoiseBy: (Int) -> Unit,
+    onTogglePauseNoise: () -> Unit,
+    onSkipNextNoise: () -> Unit,
+    onSkipPrevNoise: () -> Unit,
     onAddCustomTrack: () -> Unit,
     onDeleteCustomTrack: (String) -> Unit
 ) {
     var selectedTimerMin by remember { mutableIntStateOf(30) }
+    var isDraggingSeek by remember { mutableStateOf(false) }
+    var dragSeekMs by remember { mutableFloatStateOf(0f) }
 
     val timerStatus = when {
         state.noiseMode == "off" -> "Выкл"
+        state.noisePaused -> "На паузе"
         state.noiseStopAtMs > nowMs -> {
             val rem = ((state.noiseStopAtMs - nowMs + 59_999L) / 60_000L).toInt()
             "Выключится через $rem мин"
         }
         else -> "Играет без таймера"
     }
+
+    val isCustomActive = state.noiseMode.startsWith("custom:")
+    val activeUri = if (isCustomActive) state.noiseMode.removePrefix("custom:") else ""
+    val activeTrack = if (isCustomActive) state.customTracks.find { it.uri == activeUri } else null
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -917,10 +942,146 @@ private fun SoundsTab(
                             Text("+ Добавить", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                         }
                     }
+
+                    if (isCustomActive) {
+                        Spacer(Modifier.height(12.dp))
+                        val durMs = state.noiseDurationMs.coerceAtLeast(1)
+                        val displayPosMs = if (isDraggingSeek) {
+                            dragSeekMs.toInt()
+                        } else {
+                            state.noisePositionMs.coerceIn(0, durMs)
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = CardDark2,
+                            border = BorderStroke(1.dp, AccentPurple.copy(alpha = 0.5f))
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = activeTrack?.name ?: "Моя музыка",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    IconButton(
+                                        onClick = { onToggleNoise("off", 0) },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Stop,
+                                            contentDescription = "Остановить",
+                                            tint = TextMuted,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+
+                                Slider(
+                                    value = displayPosMs.toFloat(),
+                                    onValueChange = {
+                                        isDraggingSeek = true
+                                        dragSeekMs = it
+                                    },
+                                    onValueChangeFinished = {
+                                        onSeekNoise(dragSeekMs.toInt())
+                                        isDraggingSeek = false
+                                    },
+                                    valueRange = 0f..durMs.toFloat(),
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = AccentPurple,
+                                        activeTrackColor = AccentPurple,
+                                        inactiveTrackColor = Color(0xFF252530)
+                                    )
+                                )
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(formatTrackTime(displayPosMs), fontSize = 11.sp, color = TextMuted)
+                                    Text(formatTrackTime(state.noiseDurationMs), fontSize = 11.sp, color = TextMuted)
+                                }
+
+                                Spacer(Modifier.height(8.dp))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    IconButton(onClick = onSkipPrevNoise) {
+                                        Icon(
+                                            Icons.Rounded.SkipPrevious,
+                                            contentDescription = "Предыдущий трек",
+                                            tint = TextPrimary,
+                                            modifier = Modifier.size(26.dp)
+                                        )
+                                    }
+                                    Surface(
+                                        onClick = { onSeekNoiseBy(-15_000) },
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = Color(0xFF22222C)
+                                    ) {
+                                        Text(
+                                            text = "-15с",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = TextPrimary,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                    FilledIconButton(
+                                        onClick = onTogglePauseNoise,
+                                        modifier = Modifier.size(44.dp),
+                                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = AccentPurple)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (state.noisePaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                                            contentDescription = if (state.noisePaused) "Продолжить" else "Пауза",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
+                                    Surface(
+                                        onClick = { onSeekNoiseBy(15_000) },
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = Color(0xFF22222C)
+                                    ) {
+                                        Text(
+                                            text = "+15с",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = TextPrimary,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                    IconButton(onClick = onSkipNextNoise) {
+                                        Icon(
+                                            Icons.Rounded.SkipNext,
+                                            contentDescription = "Следующий трек",
+                                            tint = TextPrimary,
+                                            modifier = Modifier.size(26.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     Spacer(Modifier.height(10.dp))
                     if (state.customTracks.isEmpty()) {
                         Text(
-                            text = "Добавь свои MP3 или мелодии для сна с телефона — они играют по кругу и выключаются по таймеру.",
+                            text = "Добавь свои MP3 или мелодии для сна с телефона — они играют по порядку и выключаются по таймеру.",
                             fontSize = 12.sp,
                             color = TextMuted
                         )
@@ -1632,6 +1793,11 @@ private fun pad2(v: Int): String = v.toString().padStart(2, '0')
 private fun formatDurationMs(ms: Long): String {
     val totalMin = (ms / 60_000L).coerceAtLeast(0L)
     return "${totalMin / 60}ч ${totalMin % 60}м"
+}
+
+private fun formatTrackTime(ms: Int): String {
+    val totalSec = (ms / 1000).coerceAtLeast(0)
+    return "${pad2(totalSec / 60)}:${pad2(totalSec % 60)}"
 }
 
 private fun formatTimeMs(ms: Long): String =
