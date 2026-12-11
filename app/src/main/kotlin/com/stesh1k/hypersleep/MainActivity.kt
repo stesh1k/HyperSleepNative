@@ -213,7 +213,8 @@ class MainActivity : ComponentActivity() {
                 refreshState(updateWidget = true)
                 syncPartnerInBackground(showToast = partnerCode.isNotBlank())
             },
-            onSyncPartner = { syncPartnerInBackground(showToast = true) }
+            onSyncPartner = { syncPartnerInBackground(showToast = true) },
+            onSharePartnerLink = { shareMyPartnerLink() }
         )
 
         setContent {
@@ -224,7 +225,43 @@ class MainActivity : ComponentActivity() {
             )
         }
 
+        handleDeepLink(intent)
         startInitialPermissionsFlow()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleDeepLink(intent)
+    }
+
+    private fun handleDeepLink(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (uri.scheme == "restly" && uri.host == "pair") {
+            val code = uri.getQueryParameter("code")?.trim()?.uppercase() ?: ""
+            if (code.isNotBlank()) {
+                val myName = PartnerSync.loadInfo(this).myName
+                PartnerSync.savePairing(this, myName, code)
+                refreshState(updateWidget = true)
+                syncPartnerInBackground(showToast = true)
+                showMessage("Партнёр $code привязан!")
+            }
+        }
+    }
+
+    private fun shareMyPartnerLink() {
+        val info = PartnerSync.loadInfo(this)
+        val link = PartnerSync.buildPairLink(info.myCode)
+        val text = "Присоединяйся ко мне в Restly!\nМой код: ${info.myCode}\nСсылка для привязки: $link"
+        try {
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            startActivity(Intent.createChooser(sendIntent, "Поделиться кодом Restly"))
+        } catch (_: Exception) {
+            showMessage("Не удалось открыть меню отправки")
+        }
     }
 
     override fun onResume() {

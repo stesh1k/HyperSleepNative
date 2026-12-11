@@ -1,12 +1,21 @@
 package com.stesh1k.hypersleep
 
 import android.content.Context
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.concurrent.thread
 import kotlin.random.Random
+
+data class PartnerDaySleep(
+    val label: String,
+    val durationMs: Long
+)
 
 data class PartnerInfo(
     val myCode: String = "",
@@ -18,7 +27,8 @@ data class PartnerInfo(
     val lastDurationMs: Long = 0L,
     val lastQuality: String = "",
     val lastEndMs: Long = 0L,
-    val updatedAt: Long = 0L
+    val updatedAt: Long = 0L,
+    val partnerWeekly: List<PartnerDaySleep> = emptyList()
 )
 
 object PartnerSync {
@@ -27,6 +37,13 @@ object PartnerSync {
     @Volatile
     var lastError: String = ""
         private set
+
+    fun buildPairLink(code: String): String = "restly://pair?code=${code.trim().uppercase()}"
+
+    fun buildQrUrl(code: String): String {
+        val data = URLEncoder.encode(buildPairLink(code), "UTF-8")
+        return "https://api.qrserver.com/v1/create-qr-code/?size=360x360&margin=12&data=$data"
+    }
 
     fun getOrCreateMyCode(context: Context): String {
         val p = SleepStorage.prefs(context)
@@ -50,7 +67,8 @@ object PartnerSync {
             lastDurationMs = p.getLong("partner_last_duration", 0L),
             lastQuality = p.getString("partner_last_quality", "") ?: "",
             lastEndMs = p.getLong("partner_last_end", 0L),
-            updatedAt = p.getLong("partner_updated_at", 0L)
+            updatedAt = p.getLong("partner_updated_at", 0L),
+            partnerWeekly = parseWeekly(p.getString("partner_weekly_json", "[]") ?: "[]")
         )
     }
 
@@ -73,6 +91,7 @@ object PartnerSync {
             .remove("partner_last_quality")
             .remove("partner_last_end")
             .remove("partner_updated_at")
+            .remove("partner_weekly_json")
             .apply()
     }
 
@@ -101,7 +120,18 @@ object PartnerSync {
             val myCode = getOrCreateMyCode(context)
             val myName = p.getString("my_pair_name", "Я") ?: "Я"
             val manualStart = p.getLong("manual_sleep_start", 0L)
-            val latest = SleepStorage.loadSessions(context).firstOrNull()
+            val sessions = SleepStorage.loadSessions(context)
+            val latest = sessions.firstOrNull()
+
+            val dayFmt = SimpleDateFormat("EE", Locale("ru"))
+            val weeklyArr = JSONArray()
+            sessions.take(7).reversed().forEach { s ->
+                val dayLabel = dayFmt.format(Date(s.end)).replace(".", "").take(2).uppercase()
+                weeklyArr.put(JSONObject().apply {
+                    put("label", dayLabel)
+                    put("durationMs", s.durationMs)
+                })
+            }
 
             val payload = JSONObject().apply {
                 put("code", myCode)
@@ -112,6 +142,7 @@ object PartnerSync {
                 put("lastQuality", latest?.quality ?: "")
                 put("lastEndMs", latest?.end ?: 0L)
                 put("updatedAt", System.currentTimeMillis())
+                put("weekly", weeklyArr)
             }.toString()
 
             val conn = (URL("$WORKER_URL/push").openConnection() as HttpURLConnection).apply {
@@ -154,6 +185,7 @@ object PartnerSync {
                 val raw = conn.inputStream.bufferedReader(Charsets.UTF_8).readText()
                 conn.disconnect()
                 val obj = JSONObject(raw)
+                val weeklyStr = obj.optJSONArray("weekly")?.toString() ?: "[]"
                 p.edit()
                     .putString("partner_name", obj.optString("name", partnerCode))
                     .putBoolean("partner_is_sleeping", obj.optBoolean("isSleeping", false))
@@ -162,6 +194,7 @@ object PartnerSync {
                     .putString("partner_last_quality", obj.optString("lastQuality", ""))
                     .putLong("partner_last_end", obj.optLong("lastEndMs", 0L))
                     .putLong("partner_updated_at", obj.optLong("updatedAt", System.currentTimeMillis()))
+                    .putString("partner_weekly_json", weeklyStr)
                     .apply()
                 lastError = ""
                 true
@@ -178,6 +211,25 @@ object PartnerSync {
         } catch (_: Exception) {
             lastError = pushError.ifBlank { "Нет связи с сервером — проверь интернет или VPN" }
             false
+        }
+    }
+
+    private fun parseWeekly(raw: String): List<PartnerDaySleep> {
+        return try {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<PartnerDaySleep>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                list.add(
+                    PartnerDaySleep(
+                        label = obj.optString("label", ""),
+                        durationMs = obj.optLong("durationMs", 0L)
+                    )
+                )
+            }
+            list
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 }
