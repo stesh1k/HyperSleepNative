@@ -12,7 +12,7 @@ import org.json.JSONObject
 import java.util.Calendar
 
 object UsageSleepAnalyzer {
-    private const val LOOKBACK_MS = 36 * 3_600_000L
+    private const val LOOKBACK_MS = 72 * 3_600_000L
     private const val MIN_AWAKE_MS = 2 * 60_000L
     private const val MAX_AWAKE_MS = 50 * 60_000L
     private const val MIN_FIRST_SLEEP_MS = 40 * 60_000L
@@ -44,7 +44,7 @@ object UsageSleepAnalyzer {
     private fun canStartNightSleep(timestamp: Long, startH: Int, endH: Int): Boolean {
         val cal = Calendar.getInstance().apply { timeInMillis = timestamp }
         val hour = cal.get(Calendar.HOUR_OF_DAY)
-        val latestBedtimeHour = minOf(endH, 6)
+        val latestBedtimeHour = minOf(endH, 10)
         return if (startH > latestBedtimeHour) {
             hour >= startH || hour < latestBedtimeHour
         } else {
