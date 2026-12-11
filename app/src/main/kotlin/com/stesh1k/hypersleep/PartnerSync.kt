@@ -38,7 +38,7 @@ object PartnerSync {
     var lastError: String = ""
         private set
 
-    fun buildPairLink(code: String): String = "restly://pair?code=${code.trim().uppercase()}"
+    fun buildPairLink(code: String): String = "$WORKER_URL/join?code=${code.trim().uppercase()}"
 
     fun buildQrUrl(code: String): String {
         val data = URLEncoder.encode(buildPairLink(code), "UTF-8")

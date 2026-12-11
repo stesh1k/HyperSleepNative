@@ -237,7 +237,11 @@ class MainActivity : ComponentActivity() {
 
     private fun handleDeepLink(intent: Intent?) {
         val uri = intent?.data ?: return
-        if (uri.scheme == "restly" && uri.host == "pair") {
+        val isCustom = uri.scheme == "restly" && uri.host == "pair"
+        val isHttps = uri.scheme == "https" &&
+            uri.host == "hypersleep-sync.krakenantolic.workers.dev" &&
+            uri.path?.startsWith("/join") == true
+        if (isCustom || isHttps) {
             val code = uri.getQueryParameter("code")?.trim()?.uppercase() ?: ""
             if (code.isNotBlank()) {
                 val myName = PartnerSync.loadInfo(this).myName
