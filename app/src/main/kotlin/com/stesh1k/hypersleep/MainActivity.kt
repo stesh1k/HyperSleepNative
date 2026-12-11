@@ -56,14 +56,14 @@ class MainActivity : ComponentActivity() {
         if (granted) {
             GoogleSleepHelper.subscribe(this) { ok ->
                 runOnUiThread {
-                    refreshState()
+                    refreshState(updateWidget = false)
                     if (onboardingStep == 0) {
                         showMessage(if (ok) "Google Sleep API подключён" else "Сервисы Google недоступны")
                     }
                 }
             }
         } else {
-            refreshState()
+            refreshState(updateWidget = false)
             if (onboardingStep == 0) {
                 showMessage("Доступ не выдан — можно включить в настройках")
             }
@@ -95,7 +95,7 @@ class MainActivity : ComponentActivity() {
             try {
                 val raw = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.readText() ?: ""
                 if (SleepStorage.importBackupJson(this, raw)) {
-                    refreshState()
+                    refreshState(updateWidget = true)
                     showMessage("История сна восстановлена")
                 } else {
                     showMessage("Неверный формат файла")
@@ -121,7 +121,7 @@ class MainActivity : ComponentActivity() {
                 CustomTrack(uri = uri.toString(), name = resolveTrackName(uri))
             }
             SleepStorage.addCustomTracks(this, added)
-            refreshState()
+            refreshState(updateWidget = false)
             showMessage("Добавлено треков: ${added.size}")
         }
     }
@@ -133,9 +133,10 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = Color.parseColor("#0A0A0D")
 
         PartnerSyncReceiver.scheduleNext(this)
-        NoisePlayer.onStateChanged = { runOnUiThread { refreshState() } }
+        NoisePlayer.onStateChanged = { runOnUiThread { refreshAudioOnly() } }
+        NoisePlayer.onProgressChanged = { runOnUiThread { refreshAudioProgressOnly() } }
         NoisePlayer.onError = { msg -> runOnUiThread { showMessage(msg) } }
-        refreshState()
+        refreshState(updateWidget = true)
 
         val actions = HyperSleepActions(
             onToggleUsageTracking = { enabled -> setUsageTracking(enabled) },
@@ -149,67 +150,67 @@ class MainActivity : ComponentActivity() {
             onToggleManualSleep = { toggleManualSleep() },
             onUpdateSettings = { updated ->
                 SleepStorage.saveSettings(this, updated)
-                refreshState()
+                refreshState(updateWidget = false)
             },
             onAddManualEntry = { startMs, endMs, quality ->
                 SleepStorage.addSessionWithQuality(this, startMs, endMs, "Вручную", quality)
-                refreshState()
+                refreshState(updateWidget = true)
                 syncPartnerInBackground(showToast = false)
                 showMessage("Запись добавлена")
             },
             onDeleteEntry = { index ->
                 SleepStorage.deleteSession(this, index)
-                refreshState()
+                refreshState(updateWidget = true)
                 syncPartnerInBackground(showToast = false)
             },
             onSetAlarm = { hour, minute -> setSystemAlarm(hour, minute) },
             onToggleNoise = { mode, timerMin ->
                 NoisePlayer.toggleOrStart(this, mode, timerMin)
                 if (NoisePlayer.mode != "off") ensureNotificationPermission()
-                refreshState()
+                refreshAudioOnly()
             },
             onChangeNoiseTimer = { timerMin ->
                 NoisePlayer.updateTimer(timerMin)
-                refreshState()
+                refreshAudioOnly()
             },
             onChangeNoiseVolume = { percent ->
                 NoisePlayer.updateVolume(percent)
-                refreshState()
+                refreshAudioOnly()
             },
             onSeekNoise = { posMs ->
                 NoisePlayer.seekTo(posMs)
-                refreshState()
+                refreshAudioProgressOnly()
             },
             onSeekNoiseBy = { deltaMs ->
                 NoisePlayer.seekBy(deltaMs)
-                refreshState()
+                refreshAudioProgressOnly()
             },
             onTogglePauseNoise = {
                 NoisePlayer.togglePause()
-                refreshState()
+                refreshAudioOnly()
             },
             onSkipNextNoise = {
                 NoisePlayer.skipNext()
-                refreshState()
+                refreshAudioOnly()
             },
             onSkipPrevNoise = {
                 NoisePlayer.skipPrevious()
-                refreshState()
+                refreshAudioOnly()
             },
             onAddCustomTrack = { pickAudioLauncher.launch(arrayOf("audio/*")) },
             onDeleteCustomTrack = { uri ->
                 if (NoisePlayer.mode == "custom:$uri") NoisePlayer.stop()
                 SleepStorage.removeCustomTrack(this, uri)
-                refreshState()
+                refreshState(updateWidget = false)
             },
             onExportBackup = {
                 val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-                exportBackupLauncher.launch("HyperSleep_backup_$stamp.json")
+                exportBackupLauncher.launch("Restly_backup_$stamp.json")
             },
             onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "*/*")) },
             onSavePartner = { myName, partnerCode ->
                 PartnerSync.savePairing(this, myName, partnerCode)
-                refreshState()
+                refreshState(updateWidget = true)
                 syncPartnerInBackground(showToast = partnerCode.isNotBlank())
             },
             onSyncPartner = { syncPartnerInBackground(showToast = true) }
@@ -236,10 +237,10 @@ class MainActivity : ComponentActivity() {
         if (settings.useGoogleTracking && GoogleSleepHelper.hasPermission(this)) {
             val prefs = SleepStorage.prefs(this)
             if (!prefs.getBoolean("google_subscribed", false)) {
-                GoogleSleepHelper.subscribe(this) { runOnUiThread { refreshState() } }
+                GoogleSleepHelper.subscribe(this) { runOnUiThread { refreshState(updateWidget = false) } }
             }
         }
-        refreshState()
+        refreshState(updateWidget = false)
         startPartnerPolling()
     }
 
@@ -251,6 +252,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         NoisePlayer.onStateChanged = null
+        NoisePlayer.onProgressChanged = null
         NoisePlayer.onError = null
         super.onDestroy()
     }
@@ -278,7 +280,7 @@ class MainActivity : ComponentActivity() {
                 activityRecPermissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
                 return
             } else if (GoogleSleepHelper.hasPermission(this)) {
-                GoogleSleepHelper.subscribe(this) { runOnUiThread { refreshState() } }
+                GoogleSleepHelper.subscribe(this) { runOnUiThread { refreshState(updateWidget = false) } }
             }
         }
         onboardingStep = 0
@@ -326,13 +328,33 @@ class MainActivity : ComponentActivity() {
         partnerPollJob?.cancel()
         partnerPollJob = lifecycleScope.launch {
             while (isActive) {
-                syncPartnerInBackground(showToast = false)
-                delay(15_000L)
+                if (PartnerSync.loadInfo(this@MainActivity).partnerCode.isNotBlank()) {
+                    syncPartnerInBackground(showToast = false)
+                }
+                delay(60_000L)
             }
         }
     }
 
-    private fun refreshState() {
+    private fun refreshAudioProgressOnly() {
+        uiState = uiState.copy(
+            noisePositionMs = NoisePlayer.currentPositionMs,
+            noiseDurationMs = NoisePlayer.durationMs
+        )
+    }
+
+    private fun refreshAudioOnly() {
+        uiState = uiState.copy(
+            noiseMode = NoisePlayer.mode,
+            noiseVolume = NoisePlayer.volumePercent,
+            noiseStopAtMs = NoisePlayer.stopAtMs,
+            noisePositionMs = NoisePlayer.currentPositionMs,
+            noiseDurationMs = NoisePlayer.durationMs,
+            noisePaused = NoisePlayer.isPaused
+        )
+    }
+
+    private fun refreshState(updateWidget: Boolean) {
         val prefs = SleepStorage.prefs(this)
         uiState = uiState.copy(
             settings = SleepStorage.loadSettings(this),
@@ -352,7 +374,9 @@ class MainActivity : ComponentActivity() {
             sessions = SleepStorage.loadSessions(this),
             partner = PartnerSync.loadInfo(this)
         )
-        SleepWidgetProvider.updateAllWidgets(this)
+        if (updateWidget) {
+            SleepWidgetProvider.updateAllWidgets(this)
+        }
     }
 
     private fun ensureNotificationPermission() {
@@ -368,7 +392,7 @@ class MainActivity : ComponentActivity() {
         PartnerSync.syncBoth(this) { ok ->
             runOnUiThread {
                 uiState = uiState.copy(isSyncingPartner = false)
-                refreshState()
+                refreshState(updateWidget = ok)
                 if (showToast) {
                     val hasPartner = PartnerSync.loadInfo(this).partnerCode.isNotBlank()
                     if (hasPartner) {
@@ -406,7 +430,7 @@ class MainActivity : ComponentActivity() {
             if (UsageSleepAnalyzer.hasPermission(this)) syncUsageInBackground(showToast = true)
             else requestUsagePermission()
         }
-        refreshState()
+        refreshState(updateWidget = false)
     }
 
     private fun setGoogleTracking(enabled: Boolean) {
@@ -416,7 +440,7 @@ class MainActivity : ComponentActivity() {
             if (GoogleSleepHelper.hasPermission(this)) {
                 GoogleSleepHelper.subscribe(this) { ok ->
                     runOnUiThread {
-                        refreshState()
+                        refreshState(updateWidget = false)
                         showMessage(if (ok) "Google Sleep API активен" else "Ошибка сервисов Google")
                     }
                 }
@@ -426,14 +450,14 @@ class MainActivity : ComponentActivity() {
         } else {
             GoogleSleepHelper.unsubscribe(this)
         }
-        refreshState()
+        refreshState(updateWidget = false)
     }
 
     private fun disableAllTracking() {
         val updated = SleepStorage.loadSettings(this).copy(useUsageTracking = false, useGoogleTracking = false)
         SleepStorage.saveSettings(this, updated)
         GoogleSleepHelper.unsubscribe(this)
-        refreshState()
+        refreshState(updateWidget = false)
     }
 
     private fun requestUsagePermission() {
@@ -452,7 +476,7 @@ class MainActivity : ComponentActivity() {
         if (GoogleSleepHelper.hasPermission(this)) {
             GoogleSleepHelper.subscribe(this) { ok ->
                 runOnUiThread {
-                    refreshState()
+                    refreshState(updateWidget = false)
                     showMessage(if (ok) "Google Sleep API активен" else "Сервисы Google недоступны")
                 }
             }
@@ -478,7 +502,7 @@ class MainActivity : ComponentActivity() {
             if (GoogleSleepHelper.hasPermission(this)) {
                 GoogleSleepHelper.subscribe(this) { ok ->
                     runOnUiThread {
-                        refreshState()
+                        refreshState(updateWidget = false)
                         if (!s.useUsageTracking) showMessage(if (ok) "Google Sleep API активен" else "Сервисы Google недоступны")
                     }
                 }
@@ -492,8 +516,8 @@ class MainActivity : ComponentActivity() {
         thread(isDaemon = true) {
             val count = UsageSleepAnalyzer.syncRecentSleep(this)
             runOnUiThread {
-                refreshState()
-                syncPartnerInBackground(showToast = false)
+                refreshState(updateWidget = count > 0)
+                if (count > 0) syncPartnerInBackground(showToast = false)
                 if (showToast) showMessage(if (count > 0) "Обновлено записей: $count" else "Новых ночей пока нет")
             }
         }
@@ -510,7 +534,7 @@ class MainActivity : ComponentActivity() {
             SleepStorage.addSessionWithQuality(this, manualStart, now, "Вручную", "")
             showMessage("Сессия сна сохранена")
         }
-        refreshState()
+        refreshState(updateWidget = true)
         syncPartnerInBackground(showToast = false)
     }
 
@@ -519,7 +543,7 @@ class MainActivity : ComponentActivity() {
             val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
                 putExtra(AlarmClock.EXTRA_HOUR, hour.coerceIn(0, 23))
                 putExtra(AlarmClock.EXTRA_MINUTES, minute.coerceIn(0, 59))
-                putExtra(AlarmClock.EXTRA_MESSAGE, "HyperSleep")
+                putExtra(AlarmClock.EXTRA_MESSAGE, "Restly")
                 putExtra(AlarmClock.EXTRA_SKIP_UI, false)
             }
             startActivity(intent)

@@ -126,7 +126,7 @@ fun HyperSleepApp(
     val badgeText = when {
         !anyEnabled -> "Авто: Выкл"
         usageActive && googleActive -> "Гибрид AI + Google"
-        usageActive -> "HyperSleep AI"
+        usageActive -> "Restly AI"
         googleActive -> "Google Sleep"
         else -> "Нет доступа"
     }
@@ -155,8 +155,8 @@ fun HyperSleepApp(
             ) {
                 Text(
                     text = buildAnnotatedString {
-                        withStyle(SpanStyle(color = TextPrimary, fontWeight = FontWeight.Bold)) { append("Hyper") }
-                        withStyle(SpanStyle(color = AccentPurple, fontWeight = FontWeight.Bold)) { append("Sleep") }
+                        withStyle(SpanStyle(color = TextPrimary, fontWeight = FontWeight.Bold)) { append("Rest") }
+                        withStyle(SpanStyle(color = AccentPurple, fontWeight = FontWeight.Bold)) { append("ly") }
                     },
                     fontSize = 22.sp
                 )
@@ -1213,14 +1213,14 @@ private fun SettingsTab(
                     Text("Методы отслеживания сна", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Можно включить оба метода сразу: Google определит точное время засыпания по датчикам, а алгоритм HyperSleep добавит ночные пробуждения.",
+                        "Можно включить оба метода сразу: Google определит точное время засыпания по датчикам, а алгоритм Restly добавит ночные пробуждения.",
                         fontSize = 12.sp,
                         color = TextMuted
                     )
                     Spacer(Modifier.height(12.dp))
 
                     MethodOptionCard(
-                        title = "Алгоритм HyperSleep",
+                        title = "Алгоритм Restly",
                         statusText = if (state.usageGranted) "Уполномоченный" else "Нет доступа • нажми для выдачи",
                         statusOk = state.usageGranted,
                         description = "Данные об использовании: фиксирует точные ночные разблокировки экрана от 2 до 50 мин.",
@@ -1599,7 +1599,7 @@ private fun HelpPermissionDialog(
 ) {
     val steps = listOf(
         "Нажми кнопку «1. Открыть «О приложении»» ниже. В HyperOS пролистай в самый низ и включи «Разрешить запрещенные настройки» (на чистом Android: три точки ⋮ сверху ➔ «Разрешить доступ к настройкам с ограниченным доступом»). Там же можно включить «Автозапуск».",
-        "Вернись назад, нажми «2. Выдать доступ к статистике» и включи тумблер напротив HyperSleep."
+        "Вернись назад, нажми «2. Выдать доступ к статистике» и включи тумблер напротив Restly."
     )
     AlertDialog(
         onDismissRequest = onDismiss,

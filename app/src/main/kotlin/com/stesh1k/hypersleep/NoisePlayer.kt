@@ -54,6 +54,7 @@ object NoisePlayer {
         private set
 
     var onStateChanged: (() -> Unit)? = null
+    var onProgressChanged: (() -> Unit)? = null
     var onError: ((String) -> Unit)? = null
 
     private var appContext: Context? = null
@@ -114,7 +115,7 @@ object NoisePlayer {
             val target = positionMs.coerceIn(0, dur)
             mp.seekTo(target)
             currentPositionMs = target
-            onStateChanged?.invoke()
+            onProgressChanged?.invoke()
         } catch (_: Exception) {
         }
     }
@@ -299,7 +300,7 @@ object NoisePlayer {
                 val uriStr = mode.removePrefix("custom:")
                 SleepStorage.loadCustomTracks(ctx).find { it.uri == uriStr }?.name ?: "Моя музыка"
             }
-            else -> "HyperSleep"
+            else -> "Restly"
         }
         val subtitle = when {
             isPaused -> "На паузе"
@@ -413,7 +414,7 @@ object NoisePlayer {
                         it.seekTo(0)
                         currentPositionMs = 0
                         it.start()
-                        onStateChanged?.invoke()
+                        onProgressChanged?.invoke()
                     } catch (_: Exception) {
                     }
                 }
@@ -437,12 +438,12 @@ object NoisePlayer {
                             currentPositionMs = player.currentPosition.coerceAtLeast(0)
                             val d = player.duration
                             if (d > 0) durationMs = d
-                            onStateChanged?.invoke()
+                            onProgressChanged?.invoke()
                         }
                     } catch (_: Exception) {
                     }
                     try {
-                        Thread.sleep(500L)
+                        Thread.sleep(1000L)
                     } catch (_: InterruptedException) {
                         break
                     }
@@ -459,7 +460,7 @@ object NoisePlayer {
         isPaused = false
         currentPositionMs = 0
         durationMs = 0
-        val sampleRate = 22050
+        val sampleRate = 16000
         val minBuf = AudioTrack.getMinBufferSize(
             sampleRate,
             AudioFormat.CHANNEL_OUT_MONO,
@@ -479,13 +480,13 @@ object NoisePlayer {
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                     .build()
             )
-            .setBufferSizeInBytes(minBuf.coerceAtLeast(4096))
+            .setBufferSizeInBytes(minBuf.coerceAtLeast(8192))
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
 
         track.play()
         noiseThread = thread(isDaemon = true) {
-            val buffer = ShortArray(1024)
+            val buffer = ShortArray(2048)
             var b0 = 0f; var b1 = 0f; var b2 = 0f
             var b3 = 0f; var b4 = 0f; var b5 = 0f; var b6 = 0f
 
