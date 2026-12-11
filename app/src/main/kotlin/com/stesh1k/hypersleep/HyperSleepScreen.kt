@@ -32,7 +32,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -95,7 +101,8 @@ data class HyperSleepActions(
     val onExportBackup: () -> Unit,
     val onImportBackup: () -> Unit,
     val onSavePartner: (String, String) -> Unit,
-    val onSyncPartner: () -> Unit
+    val onSyncPartner: () -> Unit,
+    val onSharePartnerLink: () -> Unit
 )
 
 @Composable
@@ -223,7 +230,8 @@ fun HyperSleepApp(
                     onToggleManual = actions.onToggleManualSleep,
                     onSetAlarm = actions.onSetAlarm,
                     onSavePartner = actions.onSavePartner,
-                    onSyncPartner = actions.onSyncPartner
+                    onSyncPartner = actions.onSyncPartner,
+                    onSharePartnerLink = actions.onSharePartnerLink
                 )
                 1 -> StatsTab(
                     state = state,
@@ -298,11 +306,13 @@ private fun SleepTab(
     onToggleManual: () -> Unit,
     onSetAlarm: (Int, Int) -> Unit,
     onSavePartner: (String, String) -> Unit,
-    onSyncPartner: () -> Unit
+    onSyncPartner: () -> Unit,
+    onSharePartnerLink: () -> Unit
 ) {
     val isSleeping = state.manualStartMs > 0L
     val anyEnabled = state.settings.useUsageTracking || state.settings.useGoogleTracking
     var showPartnerDialog by remember { mutableStateOf(false) }
+    var showQrDialog by remember { mutableStateOf(false) }
 
     if (showPartnerDialog) {
         PartnerPairDialog(
@@ -312,6 +322,14 @@ private fun SleepTab(
                 onSavePartner(name, code)
                 showPartnerDialog = false
             }
+        )
+    }
+
+    if (showQrDialog) {
+        PartnerQrDialog(
+            info = state.partner,
+            onDismiss = { showQrDialog = false },
+            onShareLink = onSharePartnerLink
         )
     }
 
@@ -325,6 +343,7 @@ private fun SleepTab(
                 info = state.partner,
                 isSyncing = state.isSyncingPartner,
                 onOpenPairDialog = { showPartnerDialog = true },
+                onOpenQrDialog = { showQrDialog = true },
                 onSyncNow = onSyncPartner
             )
         }
@@ -1653,6 +1672,7 @@ private fun PartnerSleepCard(
     info: PartnerInfo,
     isSyncing: Boolean,
     onOpenPairDialog: () -> Unit,
+    onOpenQrDialog: () -> Unit,
     onSyncNow: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
@@ -1676,19 +1696,34 @@ private fun PartnerSleepCard(
                     Icon(Icons.Rounded.Favorite, contentDescription = null, tint = AccentPurple, modifier = Modifier.size(18.dp))
                     Text("Сон партнёра", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 }
-                Surface(
-                    onClick = { clipboard.setText(AnnotatedString(info.myCode)) },
-                    shape = RoundedCornerShape(8.dp),
-                    color = CardDark2,
-                    border = BorderStroke(1.dp, BorderDark)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    Surface(
+                        onClick = { clipboard.setText(AnnotatedString(info.myCode)) },
+                        shape = RoundedCornerShape(8.dp),
+                        color = CardDark2,
+                        border = BorderStroke(1.dp, BorderDark)
                     ) {
-                        Text("Мой код: ${info.myCode}", fontSize = 11.sp, color = Color(0xFFD8D3FF))
-                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Копировать", tint = TextMuted, modifier = Modifier.size(12.dp))
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(info.myCode, fontSize = 11.sp, color = Color(0xFFD8D3FF))
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Копировать", tint = TextMuted, modifier = Modifier.size(12.dp))
+                        }
+                    }
+                    Surface(
+                        onClick = onOpenQrDialog,
+                        shape = RoundedCornerShape(8.dp),
+                        color = AccentPurple.copy(alpha = 0.18f),
+                        border = BorderStroke(1.dp, AccentPurple.copy(alpha = 0.5f))
+                    ) {
+                        Box(modifier = Modifier.padding(5.dp)) {
+                            Icon(Icons.Rounded.QrCode2, contentDescription = "QR и ссылка", tint = Color(0xFFD8D3FF), modifier = Modifier.size(16.dp))
+                        }
                     }
                 }
             }
@@ -1765,9 +1800,163 @@ private fun PartnerSleepCard(
                         }
                     }
                 }
+
+                if (info.partnerWeekly.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    HorizontalDivider(color = Color(0xFF1D1D26))
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Сон партнёра за неделю", fontSize = 11.sp, color = TextMuted)
+                        val avgPartner = info.partnerWeekly.sumOf { it.durationMs } / info.partnerWeekly.size
+                        Text("Среднее: ${formatDurationMs(avgPartner)}", fontSize = 11.sp, color = Color(0xFFD8D3FF), fontWeight = FontWeight.Medium)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    val maxGoalMs = (8.5f * 3_600_000f)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(78.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        info.partnerWeekly.forEach { day ->
+                            val ratio = (day.durationMs / maxGoalMs).coerceIn(0.14f, 1f)
+                            val hrs = day.durationMs / 3_600_000f
+                            val barColor = when {
+                                hrs >= 7.0f -> GreenOk
+                                hrs >= 5.0f -> AmberWarn
+                                else -> Color(0xFFEF4444)
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = String.format(Locale.US, "%.0fч", hrs),
+                                    fontSize = 9.sp,
+                                    color = TextMuted
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .width(18.dp)
+                                        .height((46f * ratio).dp)
+                                        .clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp, bottomStart = 2.dp, bottomEnd = 2.dp))
+                                        .background(barColor)
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(day.label, fontSize = 10.sp, color = TextMuted)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
+}
+
+@Composable
+private fun PartnerQrDialog(
+    info: PartnerInfo,
+    onDismiss: () -> Unit,
+    onShareLink: () -> Unit
+) {
+    val clipboard = LocalClipboardManager.current
+    var qrBitmap by remember(info.myCode) { mutableStateOf<Bitmap?>(null) }
+    var failed by remember(info.myCode) { mutableStateOf(false) }
+
+    LaunchedEffect(info.myCode) {
+        failed = false
+        val bmp = withContext(Dispatchers.IO) {
+            try {
+                val url = URL(PartnerSync.buildQrUrl(info.myCode))
+                url.openStream().use { BitmapFactory.decodeStream(it) }
+            } catch (_: Exception) {
+                null
+            }
+        }
+        if (bmp != null) qrBitmap = bmp else failed = true
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF121217),
+        title = { Text("QR-код и ссылка", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(210.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val bmp = qrBitmap
+                    when {
+                        bmp != null -> Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = "QR код Restly",
+                            modifier = Modifier.fillMaxSize().padding(8.dp)
+                        )
+                        failed -> Text(
+                            text = "Не удалось загрузить QR\n(проверь интернет)",
+                            color = Color.Black,
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center
+                        )
+                        else -> CircularProgressIndicator(color = AccentPurple)
+                    }
+                }
+                Text(
+                    text = "Код: ${info.myCode}",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = AccentPurple
+                )
+                Text(
+                    text = "Партнёр может отсканировать QR-код камерой или перейти по ссылке — Restly откроется и привяжет вас автоматически.",
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    color = TextMuted,
+                    textAlign = TextAlign.Center
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { clipboard.setText(AnnotatedString(PartnerSync.buildPairLink(info.myCode))) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, BorderDark)
+                    ) {
+                        Text("Ссылка", fontSize = 12.sp, color = TextPrimary)
+                    }
+                    Button(
+                        onClick = onShareLink,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = AccentPurple)
+                    ) {
+                        Text("Поделиться", fontSize = 12.sp, color = Color.White)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Закрыть", color = TextMuted)
+            }
+        }
+    )
 }
 
 @Composable
