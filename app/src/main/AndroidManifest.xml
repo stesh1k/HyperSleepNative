@@ -66,6 +66,15 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="restly" android:host="pair" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="hypersleep-sync.krakenantolic.workers.dev"
+                    android:pathPrefix="/join" />
+            </intent-filter>
         </activity>
     </application>
 
