@@ -11,8 +11,9 @@ android {
         applicationId = "com.stesh1k.hypersleep"
         minSdk = 26
         targetSdk = 34
-        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "1.0"
+        val buildNum = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionCode = buildNum + 1
+        versionName = "2.$buildNum"
     }
 
     signingConfigs {
