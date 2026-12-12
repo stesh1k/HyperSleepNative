@@ -112,6 +112,7 @@ object SleepStorage {
         val hour = cal.get(Calendar.HOUR_OF_DAY)
         return if (startHour <= endHour) hour in startHour..endHour else hour >= startHour || hour <= endHour
     }
+
     fun upsertAutoSession(
         context: Context,
         startMs: Long,
@@ -149,15 +150,20 @@ object SleepStorage {
 
         if (uStart > 0L && gStart > 0L) {
             finalSource = "Гибрид (AI + Google)"
+            val usageDur = (uEnd - uStart).coerceAtLeast(1L)
             val candStart = if (abs(uStart - gStart) <= 3 * 3_600_000L) maxOf(uStart, gStart) else uStart
             val candEnd = if (abs(uEnd - gEnd) <= 2 * 3_600_000L) minOf(uEnd, gEnd) else uEnd
-            if (candEnd - candStart >= 30 * 60_000L) {
+            val candDur = candEnd - candStart
+
+            // Не даём короткому сигналу Google Sleep обрезать реальный длинный сон
+            if (candDur >= 30 * 60_000L && candDur >= (usageDur * 0.75).toLong()) {
                 finalStart = candStart
                 finalEnd = candEnd
             } else {
                 finalStart = uStart
                 finalEnd = uEnd
             }
+
             if (uSegs != null && uSegs.length() > 0) {
                 val clipped = clipSegments(uSegs, finalStart, finalEnd)
                 if (clipped.first.length() > 0 && clipped.second > 0L) {
@@ -362,12 +368,15 @@ object SleepStorage {
     }
 
     private fun isDeletedSpan(p: SharedPreferences, startMs: Long, endMs: Long): Boolean {
+        val newDur = (endMs - startMs).coerceAtLeast(1L)
         val arr = JSONArray(p.getString(KEY_DELETED, "[]"))
         for (i in 0 until arr.length()) {
             val obj = arr.getJSONObject(i)
             val dStart = obj.optLong("start")
             val dEnd = obj.optLong("end")
-            if (dStart <= endMs && dEnd >= startMs) return true
+            val overlap = (minOf(endMs, dEnd) - maxOf(startMs, dStart)).coerceAtLeast(0L)
+            // Блокируем только если это практически та же самая удалённая запись (>= 70% совпадения)
+            if (overlap >= (newDur * 0.70).toLong()) return true
         }
         return false
     }
