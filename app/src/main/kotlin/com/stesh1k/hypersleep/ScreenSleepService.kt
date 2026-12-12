@@ -62,13 +62,17 @@ object UsageSleepAnalyzer {
         }
     }
 
+    private fun totalSleepMs(group: List<Interval>): Long =
+        group.sumOf { (it.end - it.start).coerceAtLeast(0L) }
+
     fun syncRecentSleep(context: Context): Int {
         if (!hasPermission(context)) return 0
 
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
             ?: return 0
         val now = System.currentTimeMillis()
-        val usageEvents = usm.queryEvents(now - LOOKBACK_MS, now) ?: return 0
+        val windowStart = now - LOOKBACK_MS
+        val usageEvents = usm.queryEvents(windowStart, now) ?: return 0
 
         val rawOff = mutableListOf<Interval>()
         var offStart = -1L
@@ -97,14 +101,23 @@ object UsageSleepAnalyzer {
                         screenOnStart = ev.timeStamp
                     }
                 }
-                UsageEvents.Event.KEYGUARD_HIDDEN,
-                UsageEvents.Event.ACTIVITY_RESUMED -> {
+                UsageEvents.Event.KEYGUARD_HIDDEN -> {
                     if (offStart != -1L) {
                         unlockedSinceOff = true
                         val wakeTs = if (screenOnStart > offStart) screenOnStart else ev.timeStamp
                         if (wakeTs > offStart) {
                             rawOff.add(Interval(offStart, wakeTs))
                         }
+                        offStart = -1L
+                        screenOnStart = -1L
+                        unlockedSinceOff = false
+                    }
+                }
+                UsageEvents.Event.ACTIVITY_RESUMED -> {
+                    // Считаем пробуждением только если экран реально включался
+                    if (offStart != -1L && screenOnStart > offStart) {
+                        unlockedSinceOff = true
+                        rawOff.add(Interval(offStart, screenOnStart))
                         offStart = -1L
                         screenOnStart = -1L
                         unlockedSinceOff = false
@@ -160,18 +173,31 @@ object UsageSleepAnalyzer {
                 }
             }
 
-            val prevSessionEnd = current?.last()?.end ?: 0L
-            val cooledDown = prevSessionEnd == 0L || (block.start - prevSessionEnd) >= POST_WAKE_COOLDOWN_MS
-            if (cooledDown &&
-                (block.end - block.start) >= MIN_FIRST_SLEEP_MS &&
+            if ((block.end - block.start) >= MIN_FIRST_SLEEP_MS &&
                 canStartNightSleep(block.start, startH, endH)
             ) {
+                if (current != null) {
+                    val prevSessionEnd = current.last().end
+                    val cooledDown = (block.start - prevSessionEnd) >= POST_WAKE_COOLDOWN_MS
+                    if (!cooledDown) {
+                        // Если вечерняя пауза была короткой, а новый сон длиннее — заменяем её настоящим сном
+                        val prevSleep = totalSleepMs(current)
+                        val newSleep = block.end - block.start
+                        if (prevSleep < minSleepMs || newSleep > prevSleep) {
+                            sessions[sessions.lastIndex] = mutableListOf(block)
+                        }
+                        continue
+                    }
+                }
                 sessions.add(mutableListOf(block))
             }
         }
 
         var syncedCount = 0
         for (group in sessions) {
+            // Пропускаем обрезанные по левой границе 72-часового окна записи, чтобы не перезатирать старые полные ночи
+            if (group.first().start - windowStart < 15 * 60_000L) continue
+
             val segs = JSONArray()
             var sleepMs = 0L
             var sessionStart = group.first().start
