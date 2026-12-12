@@ -158,10 +158,11 @@ class MainActivity : ComponentActivity() {
                 syncPartnerInBackground(showToast = false)
                 showMessage("Запись добавлена")
             },
-            onDeleteEntry = { index ->
-                SleepStorage.deleteSession(this, index)
+            onDeleteEntry = { sessionId ->
+                SleepStorage.deleteSessionById(this, sessionId)
                 refreshState(updateWidget = true)
                 syncPartnerInBackground(showToast = false)
+                showMessage("Запись удалена")
             },
             onSetAlarm = { hour, minute -> setSystemAlarm(hour, minute) },
             onToggleNoise = { mode, timerMin ->
@@ -244,8 +245,12 @@ class MainActivity : ComponentActivity() {
         if (isCustom || isHttps) {
             val code = uri.getQueryParameter("code")?.trim()?.uppercase() ?: ""
             if (code.isNotBlank()) {
-                val myName = PartnerSync.loadInfo(this).myName
-                PartnerSync.savePairing(this, myName, code)
+                val myInfo = PartnerSync.loadInfo(this)
+                if (code == myInfo.myCode.trim().uppercase()) {
+                    showMessage("Это твой собственный код")
+                    return
+                }
+                PartnerSync.savePairing(this, myInfo.myName, code)
                 refreshState(updateWidget = true)
                 syncPartnerInBackground(showToast = true)
                 showMessage("Партнёр $code привязан!")

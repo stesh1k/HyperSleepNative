@@ -86,7 +86,7 @@ data class HyperSleepActions(
     val onToggleManualSleep: () -> Unit,
     val onUpdateSettings: (SleepSettings) -> Unit,
     val onAddManualEntry: (Long, Long, String) -> Unit,
-    val onDeleteEntry: (Int) -> Unit,
+    val onDeleteEntry: (Long) -> Unit,
     val onSetAlarm: (Int, Int) -> Unit,
     val onToggleNoise: (String, Int) -> Unit,
     val onChangeNoiseTimer: (Int) -> Unit,
@@ -554,13 +554,45 @@ private fun StatsTab(
     state: HyperSleepUiState,
     onGoalDelta: (Float) -> Unit,
     onOpenManualDialog: () -> Unit,
-    onDeleteEntry: (Int) -> Unit
+    onDeleteEntry: (Long) -> Unit
 ) {
     val sessions = state.sessions
+    var sessionToDelete by remember { mutableStateOf<SleepSession?>(null) }
     val avgMs = if (sessions.isNotEmpty()) {
         sessions.sumOf { it.durationMs } / sessions.size
     } else {
         0L
+    }
+
+    sessionToDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { sessionToDelete = null },
+            containerColor = Color(0xFF121217),
+            title = { Text("Удалить запись?", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    text = "Сон за ${formatDateMs(target.start)} (${formatDurationMs(target.durationMs)}) будет удалён из истории.",
+                    fontSize = 13.sp,
+                    color = TextMuted
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteEntry(target.id)
+                        sessionToDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
+                ) {
+                    Text("Удалить", color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { sessionToDelete = null }) {
+                    Text("Отмена", color = TextMuted)
+                }
+            }
+        )
     }
 
     LazyColumn(
@@ -710,8 +742,8 @@ private fun StatsTab(
                 }
             }
         } else {
-            itemsIndexed(sessions, key = { idx, s -> "${s.id}_$idx" }) { index, session ->
-                SessionCard(session = session, onDelete = { onDeleteEntry(index) })
+            itemsIndexed(sessions, key = { idx, s -> "${s.id}_$idx" }) { _, session ->
+                SessionCard(session = session, onDelete = { sessionToDelete = session })
             }
         }
     }

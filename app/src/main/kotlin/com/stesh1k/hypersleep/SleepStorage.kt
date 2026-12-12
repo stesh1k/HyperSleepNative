@@ -76,6 +76,7 @@ object SleepStorage {
             .apply()
     }
 
+    @Synchronized
     fun loadSessions(context: Context): List<SleepSession> {
         return loadList(prefs(context)).map { obj ->
             val segArr = obj.optJSONArray("segments")
@@ -113,6 +114,7 @@ object SleepStorage {
         return if (startHour <= endHour) hour in startHour..endHour else hour >= startHour || hour <= endHour
     }
 
+    @Synchronized
     fun upsertAutoSession(
         context: Context,
         startMs: Long,
@@ -230,6 +232,7 @@ object SleepStorage {
         return out to sleepTotal
     }
 
+    @Synchronized
     fun addSessionWithQuality(
         context: Context,
         startMs: Long,
@@ -249,11 +252,13 @@ object SleepStorage {
         saveList(p, list)
     }
 
-    fun deleteSession(context: Context, index: Int) {
+    @Synchronized
+    fun deleteSessionById(context: Context, id: Long) {
         val p = prefs(context)
         val list = loadList(p)
-        if (index !in list.indices) return
-        val removed = list.removeAt(index)
+        val idx = list.indexOfFirst { it.optLong("id", it.optLong("start")) == id }
+        if (idx == -1) return
+        val removed = list.removeAt(idx)
         rememberDeletedSpan(p, removed.optLong("start"), removed.optLong("end"))
         saveList(p, list)
     }
