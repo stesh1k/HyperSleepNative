@@ -17,6 +17,20 @@ import org.json.JSONObject
 
 class GoogleSleepReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+            val settings = SleepStorage.loadSettings(context)
+            if (settings.useGoogleTracking && GoogleSleepHelper.hasPermission(context)) {
+                GoogleSleepHelper.subscribe(context) {}
+            }
+            return
+        }
+
+        val settings = SleepStorage.loadSettings(context)
+        if (!settings.useGoogleTracking) return
+
+        val minSleepMs = settings.minSleepMin * 60_000L
+        var updated = false
+
         if (SleepSegmentEvent.hasEvents(intent)) {
             val events = SleepSegmentEvent.extractEvents(intent)
             for (event in events) {
@@ -24,24 +38,28 @@ class GoogleSleepReceiver : BroadcastReceiver() {
                     val startMs = event.startTimeMillis
                     val endMs = event.endTimeMillis
                     val durationMs = (endMs - startMs).coerceAtLeast(0L)
-                    if (durationMs > 0L) {
+                    if (durationMs >= minSleepMs) {
                         val segs = JSONArray().put(JSONObject().apply {
                             put("type", "sleep")
                             put("start", startMs)
                             put("end", endMs)
                         })
-                        SleepStorage.upsertAutoSession(
-                            context = context,
-                            startMs = startMs,
-                            endMs = endMs,
-                            sleepMs = durationMs,
-                            source = "Google Sleep API",
-                            segments = segs
-                        )
+                        if (SleepStorage.upsertAutoSession(
+                                context = context,
+                                startMs = startMs,
+                                endMs = endMs,
+                                sleepMs = durationMs,
+                                source = "Google Sleep API",
+                                segments = segs
+                            )
+                        ) {
+                            updated = true
+                        }
                     }
                 }
             }
         }
+
         if (SleepClassifyEvent.hasEvents(intent)) {
             val last = SleepClassifyEvent.extractEvents(intent).lastOrNull()
             if (last != null) {
@@ -50,6 +68,11 @@ class GoogleSleepReceiver : BroadcastReceiver() {
                     .putInt("google_last_conf", last.confidence)
                     .apply()
             }
+        }
+
+        if (updated) {
+            SleepWidgetProvider.updateAllWidgets(context)
+            PartnerSync.pushMyStatus(context)
         }
     }
 }
